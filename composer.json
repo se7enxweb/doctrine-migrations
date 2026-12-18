@@ -70,6 +70,6 @@
         "allow-plugins": false
     },
     "replace": {
-        "ibexa/doctrine-migrations": "*"
+        "ibexa/doctrine-migrations": "^6.0"
     }
 }
