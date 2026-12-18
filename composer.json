@@ -1,5 +1,5 @@
 {
-    "name": "ibexa/doctrine-migrations",
+    "name": "se7enxweb/doctrine-migrations",
     "description": "Symfony Bundle providing service-based Doctrine Migrations infrastructure for Ibexa packages",
     "license": "proprietary",
     "type": "ibexa-bundle",
@@ -9,7 +9,7 @@
     "minimum-stability": "dev",
     "prefer-stable": true,
     "require": {
-        "php": ">=8.5",
+        "php": ">=8.4",
         "doctrine/dbal": "^4.4",
         "ibexa/core": "~6.0.x-dev",
         "ibexa/doctrine-schema": "~6.0.x-dev",
@@ -68,5 +68,8 @@
     "config": {
         "sort-packages": true,
         "allow-plugins": false
+    },
+    "replace": {
+        "ibexa/doctrine-migrations": "*"
     }
 }
