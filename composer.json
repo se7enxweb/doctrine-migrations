@@ -1,5 +1,5 @@
 {
-    "name": "ibexa/doctrine-migrations",
+    "name": "se7enxweb/doctrine-migrations",
     "description": "Symfony Bundle providing service-based Doctrine Migrations infrastructure for Ibexa packages",
     "license": "proprietary",
     "type": "ibexa-bundle",
@@ -9,24 +9,22 @@
     "minimum-stability": "dev",
     "prefer-stable": true,
     "require": {
-        "php": ">=8.3",
+        "php": ">=8.3 <8.8",
         "doctrine/dbal": "^3.9",
         "doctrine/migrations": "^3.1",
-        "ibexa/doctrine-schema": "~5.0.x-dev",
         "psr/log": "^3.0",
-        "symfony/dependency-injection": "^7.3",
-        "symfony/http-kernel": "^7.3"
+        "se7enxweb/doctrine-schema": "^5.0.11.1",
+        "se7enxweb/synergy": "~7.4.28"
     },
     "require-dev": {
-        "ibexa/code-style": "~2.3.1",
-        "ibexa/phpstan": "~5.0.x-dev",
-        "ibexa/test-core": "~5.0.x-dev",
         "phpstan/phpstan": "^2.0",
         "phpstan/phpstan-phpunit": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.0",
         "phpstan/phpstan-symfony": "^2.0",
         "phpunit/phpunit": "^11.0",
-        "symfony/framework-bundle": "^7.4",
+        "se7enxweb/code-style": "^2.3.1.1",
+        "se7enxweb/phpstan": "^5.0.11.1",
+        "se7enxweb/test-core": "^5.0.11.1",
         "symfony/phpunit-bridge": "^8.1"
     },
     "autoload": {
@@ -67,5 +65,8 @@
     "config": {
         "sort-packages": true,
         "allow-plugins": false
+    },
+    "replace": {
+        "ibexa/doctrine-migrations": "self.version"
     }
 }
