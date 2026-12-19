@@ -29,7 +29,7 @@ jobs:
 
       - name: Composer update (default security blocking)
         run: |
-            export COMPOSER_ROOT_VERSION="$(jq -r '.extra["branch-alias"]["dev-main"] // empty' composer.json)"
+            export COMPOSER_ROOT_VERSION="$(jq -r '.extra["branch-alias"] | to_entries[0].value // empty' composer.json)"
             if php -r 'exit(PHP_VERSION_ID < 80002 ? 0 : 1);'; then composer require --no-update --no-interaction "se7enxweb/flysystem:^2.5.1"; fi
             if php -r 'exit(PHP_VERSION_ID < 80200 ? 0 : 1);'; then composer require --no-update --no-interaction "se7enxweb/jwt:4.3.1"; fi
             if php -r 'exit(PHP_VERSION_ID < 80100 ? 0 : 1);'; then composer require --no-update --no-interaction "se7enxweb/graphql-php:^14.11.12"; fi
@@ -70,7 +70,7 @@ jobs:
 
       - name: Composer update (default security blocking)
         run: |
-            export COMPOSER_ROOT_VERSION="$(jq -r '.extra["branch-alias"]["dev-main"] // empty' composer.json)"
+            export COMPOSER_ROOT_VERSION="$(jq -r '.extra["branch-alias"] | to_entries[0].value // empty' composer.json)"
             if php -r 'exit(PHP_VERSION_ID < 80002 ? 0 : 1);'; then composer require --no-update --no-interaction "se7enxweb/flysystem:^2.5.1"; fi
             if php -r 'exit(PHP_VERSION_ID < 80200 ? 0 : 1);'; then composer require --no-update --no-interaction "se7enxweb/jwt:4.3.1"; fi
             if php -r 'exit(PHP_VERSION_ID < 80100 ? 0 : 1);'; then composer require --no-update --no-interaction "se7enxweb/graphql-php:^14.11.12"; fi
@@ -115,7 +115,7 @@ jobs:
 
       - name: Composer update (default security blocking)
         run: |
-            export COMPOSER_ROOT_VERSION="$(jq -r '.extra["branch-alias"]["dev-main"] // empty' composer.json)"
+            export COMPOSER_ROOT_VERSION="$(jq -r '.extra["branch-alias"] | to_entries[0].value // empty' composer.json)"
             if php -r 'exit(PHP_VERSION_ID < 80002 ? 0 : 1);'; then composer require --no-update --no-interaction "se7enxweb/flysystem:^2.5.1"; fi
             if php -r 'exit(PHP_VERSION_ID < 80200 ? 0 : 1);'; then composer require --no-update --no-interaction "se7enxweb/jwt:4.3.1"; fi
             if php -r 'exit(PHP_VERSION_ID < 80100 ? 0 : 1);'; then composer require --no-update --no-interaction "se7enxweb/graphql-php:^14.11.12"; fi
