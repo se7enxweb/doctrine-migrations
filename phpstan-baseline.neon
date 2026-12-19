@@ -1,2 +1,8 @@
 parameters:
-    ignoreErrors:
+	ignoreErrors:
+		-
+			message: '#^Method Ibexa\\Bundle\\DoctrineMigrations\\DependencyInjection\\IbexaDoctrineMigrationsExtension\:\:load\(\) has parameter \$configs with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/bundle/DependencyInjection/IbexaDoctrineMigrationsExtension.php
+
