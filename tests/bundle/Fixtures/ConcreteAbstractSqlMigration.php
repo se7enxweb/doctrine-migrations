@@ -41,6 +41,16 @@ final class ConcreteAbstractSqlMigration extends AbstractSqlMigration
         return $this->isSqlite();
     }
 
+    public function isOraclePublic(): bool
+    {
+        return $this->isOracle();
+    }
+
+    public function isSqlServerPublic(): bool
+    {
+        return $this->isSqlServer();
+    }
+
     public function isPlatformPublic(SqlPlatform $platform): bool
     {
         return $this->isPlatform($platform);

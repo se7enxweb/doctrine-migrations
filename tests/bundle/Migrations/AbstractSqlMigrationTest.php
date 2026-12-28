@@ -12,8 +12,10 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\DBAL\Platforms\MySQLPlatform;
+use Doctrine\DBAL\Platforms\OraclePlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\Exception\AbortMigration;
 use Doctrine\Migrations\Exception\SkipMigration;
@@ -40,6 +42,8 @@ final class AbstractSqlMigrationTest extends TestCase
         self::assertSame($expectedPlatform === SqlPlatform::MARIADB, $migration->isMariaDBPublic());
         self::assertSame($expectedPlatform === SqlPlatform::POSTGRESQL, $migration->isPostgreSQLPublic());
         self::assertSame($expectedPlatform === SqlPlatform::SQLITE, $migration->isSqlitePublic());
+        self::assertSame($expectedPlatform === SqlPlatform::ORACLE, $migration->isOraclePublic());
+        self::assertSame($expectedPlatform === SqlPlatform::SQLSERVER, $migration->isSqlServerPublic());
     }
 
     /**
@@ -51,6 +55,8 @@ final class AbstractSqlMigrationTest extends TestCase
         yield 'MariaDB' => [MariaDBPlatform::class, SqlPlatform::MARIADB];
         yield 'PostgreSQL' => [PostgreSQLPlatform::class, SqlPlatform::POSTGRESQL];
         yield 'SQLite' => [SQLitePlatform::class, SqlPlatform::SQLITE];
+        yield 'Oracle' => [OraclePlatform::class, SqlPlatform::ORACLE];
+        yield 'SQL Server' => [SQLServerPlatform::class, SqlPlatform::SQLSERVER];
     }
 
     public function testIsPlatformReturnsFalseForUnsupportedPlatform(): void
@@ -67,7 +73,7 @@ final class AbstractSqlMigrationTest extends TestCase
      * @param class-string<AbstractPlatform> $platformClass
      */
     #[DataProvider('provideTransactionalByPlatform')]
-    public function testIsTransactionalExceptOnMysqlAndMariadb(
+    public function testIsTransactionalExceptWhereDdlCommits(
         string $platformClass,
         bool $expectedTransactional
     ): void {
@@ -85,6 +91,8 @@ final class AbstractSqlMigrationTest extends TestCase
         yield 'MariaDB' => [MariaDBPlatform::class, false];
         yield 'PostgreSQL' => [PostgreSQLPlatform::class, true];
         yield 'SQLite' => [SQLitePlatform::class, true];
+        yield 'Oracle' => [OraclePlatform::class, false];
+        yield 'SQL Server' => [SQLServerPlatform::class, true];
     }
 
     public function testPostUpSkipsAMigrationWithoutSqlInADryRun(): void
