@@ -32,5 +32,6 @@ final class IbexaDoctrineMigrationsBundle extends AbstractBundle
     ): void {
         $container->import('Resources/config/services.php');
         $container->import('Resources/config/console.php');
+        $container->import('Resources/config/mongodb.php');
     }
 }
