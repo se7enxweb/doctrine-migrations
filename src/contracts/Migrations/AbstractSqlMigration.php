@@ -11,6 +11,8 @@ namespace Ibexa\Contracts\DoctrineMigrations\Migrations;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
+use Doctrine\DBAL\Platforms\OraclePlatform;
+use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 use Ibexa\Contracts\DoctrineSchema\Database\DatabasePlatformName;
@@ -20,7 +22,7 @@ use Psr\Log\LoggerInterface;
 /**
  * Base class for Ibexa migrations that build their SQL per database platform, providing
  * named platform-check helpers ({@see isMySQL()}, {@see isMariaDB()}, {@see isPostgreSQL()},
- * {@see isSqlite()}) instead of raw `$this->platform instanceof ...` checks, and a way to load
+ * {@see isSqlite()}, {@see isOracle()}, {@see isSqlServer()}) instead of raw `$this->platform instanceof ...` checks, and a way to load
  * a platform's SQL from an external file ({@see addSqlFile()}, {@see readSqlFile()}) instead of inlining it in PHP.
  *
  * @internal for internal use by Ibexa 1st party packages
@@ -78,16 +80,16 @@ abstract class AbstractSqlMigration extends AbstractMigration
     }
 
     /**
-     * MySQL and MariaDB commit implicitly on every DDL statement, so a transaction can't protect a
+     * MySQL, MariaDB and Oracle commit implicitly on every DDL statement, so a transaction can't protect a
      * migration there. Worse, Doctrine's executor then finds its transaction already gone and skips commit(),
      * leaving the connection's transaction nesting level raised - so a later transaction on the same
      * connection is only "nested", and its rollback no longer rolls anything back.
      *
-     * Override to return true in a migration that doesn't change the schema on MySQL or MariaDB.
+     * Override to return true in a migration that doesn't change the schema on these databases.
      */
     public function isTransactional(): bool
     {
-        return !$this->isMySQL() && !$this->isMariaDB();
+        return !$this->isMySQL() && !$this->isMariaDB() && !$this->isOracle();
     }
 
     /**
@@ -111,6 +113,16 @@ abstract class AbstractSqlMigration extends AbstractMigration
     final protected function isSqlite(): bool
     {
         return $this->isPlatform(SqlPlatform::SQLITE);
+    }
+
+    final protected function isOracle(): bool
+    {
+        return $this->isPlatform(SqlPlatform::ORACLE);
+    }
+
+    final protected function isSqlServer(): bool
+    {
+        return $this->isPlatform(SqlPlatform::SQLSERVER);
     }
 
     final protected function isPlatform(SqlPlatform $platform): bool
@@ -212,7 +224,8 @@ abstract class AbstractSqlMigration extends AbstractMigration
     }
 
     /**
-     * {@see DatabasePlatformResolver} reports MariaDB as MySQL, so MariaDB is recognized here first.
+     * {@see DatabasePlatformResolver} reports MariaDB as MySQL, so MariaDB is recognized here first. Oracle and SQL
+     * Server are recognized here too, whatever the installed version of the resolver knows.
      */
     private static function resolveSqlPlatform(AbstractPlatform $platform): ?SqlPlatform
     {
@@ -220,11 +233,19 @@ abstract class AbstractSqlMigration extends AbstractMigration
             return SqlPlatform::MARIADB;
         }
 
+        if ($platform instanceof OraclePlatform) {
+            return SqlPlatform::ORACLE;
+        }
+
+        if ($platform instanceof SQLServerPlatform) {
+            return SqlPlatform::SQLSERVER;
+        }
+
         return match (DatabasePlatformResolver::resolveName($platform)) {
             DatabasePlatformName::MySQL => SqlPlatform::MYSQL,
             DatabasePlatformName::PostgreSQL => SqlPlatform::POSTGRESQL,
             DatabasePlatformName::SQLite => SqlPlatform::SQLITE,
-            null => null,
+            default => null,
         };
     }
 }
