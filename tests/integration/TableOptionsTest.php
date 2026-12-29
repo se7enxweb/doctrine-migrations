@@ -15,7 +15,7 @@ use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\CreateWithOpti
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Tables made by a migration get the same charset and collation as tables made from a schema with the same options.
+ * Tables made by a migration get the charset and collation the site has set, like tables made from a schema.
  */
 final class TableOptionsTest extends IntegrationTestCase
 {
@@ -23,7 +23,7 @@ final class TableOptionsTest extends IntegrationTestCase
      * @param array<string, string>|null $options
      */
     #[DataProvider('provideOptions')]
-    public function testTableOptions(?array $options, ?string $expectedCollation): void
+    public function testTableOptions(?array $options, string $expectedCollation): void
     {
         $this->useSite([CreateWithOptions::class], tableOptions: $options);
         $connection = $this->getConnection();
@@ -36,22 +36,19 @@ final class TableOptionsTest extends IntegrationTestCase
 
         $connection = $this->getConnection();
         $config = new SchemaConfig();
-        $config->setDefaultTableOptions($options ?? ['charset' => 'utf8mb4', 'collation' => 'utf8mb4_unicode_520_ci']);
+        $config->setDefaultTableOptions(['collation' => $expectedCollation]);
         $schema = new Schema([], [], $config);
         $schema->createTable('test_reference')->addColumn('name', 'string', ['length' => 50]);
         foreach ($schema->toSql($connection->getDatabasePlatform()) as $statement) {
             $connection->executeStatement($statement);
         }
 
-        $collation = $this->getCollations('test_options');
-        if ($expectedCollation !== null) {
-            self::assertSame([$expectedCollation, $expectedCollation], $collation);
-        }
-        self::assertSame($this->getCollations('test_reference'), $collation);
+        self::assertSame([$expectedCollation, $expectedCollation], $this->getCollations('test_options'));
+        self::assertSame($this->getCollations('test_reference'), $this->getCollations('test_options'));
     }
 
     /**
-     * @return iterable<string, array{array<string, string>|null, string|null}>
+     * @return iterable<string, array{array<string, string>|null, string}>
      */
     public static function provideOptions(): iterable
     {

@@ -76,41 +76,24 @@ final class GenerateTest extends IntegrationTestCase
     {
         $this->console('doctrine:migrations:migrate', ['--allow-no-migration' => true]);
         $this->platform('sync-metadata-storage');
-        $connection = $this->getConnection();
-        $connection->executeStatement('CREATE TABLE test_unknown (id INTEGER NOT NULL, PRIMARY KEY (id))');
         self::assertContains(self::PROJECT_TABLE, $this->getTables());
+        $this->getConnection()->executeStatement('CREATE TABLE test_unknown (id INTEGER NOT NULL, PRIMARY KEY (id))');
 
         foreach ([[], ['--filter-expression' => '~.*~']] as $options) {
-            $factory = $this->getDependencyFactory();
-            $factory->setService(SchemaProvider::class, new class() implements SchemaProvider {
-                public function createSchema(): Schema
-                {
-                    return new Schema();
-                }
-            });
-            $tester = new CommandTester(new DiffCommand($factory));
-            self::assertSame(0, $tester->execute($options, ['interactive' => false]));
+            $this->diffWithEmptySchema($options);
 
-            $files = glob($this->directory . '/*.php') ?: [];
-            $code = (string)file_get_contents((string)end($files));
+            $file = $this->getOnlyFile();
+            $code = (string)file_get_contents($file);
+            unlink($file);
             self::assertStringContainsString('DROP TABLE test_unknown', $code);
             self::assertStringNotContainsString('migration_versions', $code);
-            unlink((string)end($files));
-            $this->useSite(projectDirectory: $this->directory);
         }
 
-        $connection = $this->getConnection();
-        $connection->executeStatement('DROP TABLE test_unknown');
-        $factory = $this->getDependencyFactory();
-        $factory->setService(SchemaProvider::class, new class() implements SchemaProvider {
-            public function createSchema(): Schema
-            {
-                return new Schema();
-            }
-        });
-        $tester = new CommandTester(new DiffCommand($factory));
-        self::assertSame(0, $tester->execute(['--allow-empty-diff' => true], ['interactive' => false]));
-        self::assertStringContainsString('No changes detected', $tester->getDisplay());
+        $this->getConnection()->executeStatement('DROP TABLE test_unknown');
+        self::assertStringContainsString(
+            'No changes detected',
+            $this->diffWithEmptySchema(['--allow-empty-diff' => true]),
+        );
     }
 
     public function testDiffWithoutASchemaProvider(): void
@@ -129,6 +112,26 @@ final class GenerateTest extends IntegrationTestCase
         $code = (string)file_get_contents($this->getOnlyFile());
         self::assertStringContainsString('test_known', $code);
         self::assertStringNotContainsString('migration_versions', $code);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function diffWithEmptySchema(array $options): string
+    {
+        $this->useSite(projectDirectory: $this->directory);
+        // PostgreSQL has the namespace "public" in every database.
+        $namespaces = $this->getConnection()->createSchemaManager()->introspectSchema()->getNamespaces();
+
+        $provider = $this->createStub(SchemaProvider::class);
+        $provider->method('createSchema')->willReturn(new Schema([], [], null, array_values($namespaces)));
+
+        $factory = $this->getDependencyFactory();
+        $factory->setService(SchemaProvider::class, $provider);
+        $tester = new CommandTester(new DiffCommand($factory));
+        self::assertSame(0, $tester->execute($options, ['interactive' => false]), $tester->getDisplay());
+
+        return $tester->getDisplay();
     }
 
     private function getOnlyFile(): string
