@@ -1,0 +1,59 @@
+{
+    "name": "se7enxweb/doctrine-migrations",
+    "description": "Database schema migrations of Exponential Platform packages, run by Doctrine Migrations apart from the project's own migrations",
+    "license": "GPL-2.0-or-later",
+    "type": "ibexa-bundle",
+    "keywords": ["exponential", "exponential platform", "doctrine", "migrations", "database"],
+    "authors": [
+        {
+            "name": "7x",
+            "homepage": "https://se7enx.com"
+        }
+    ],
+    "require": {
+        "php": ">=8.4",
+        "doctrine/dbal": "^4.4",
+        "doctrine/doctrine-migrations-bundle": "^3.2 || ^4.0",
+        "doctrine/migrations": "^3.9",
+        "psr/log": "^3.0",
+        "symfony/config": "^8.0",
+        "symfony/console": "^8.0",
+        "symfony/dependency-injection": "^8.0",
+        "symfony/http-kernel": "^8.0"
+    },
+    "require-dev": {
+        "doctrine/doctrine-bundle": "^2.18 || ^3.0",
+        "phpstan/phpstan": "^2.1",
+        "phpstan/phpstan-phpunit": "^2.0",
+        "phpunit/phpunit": "^11.5 || ^12.0",
+        "symfony/framework-bundle": "^8.0",
+        "symfony/yaml": "^8.0"
+    },
+    "replace": {
+        "ibexa/doctrine-migrations": "^6.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Ibexa\\Bundle\\DoctrineMigrations\\": "src/bundle/",
+            "Ibexa\\Contracts\\DoctrineMigrations\\": "src/contracts/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Ibexa\\Tests\\DoctrineMigrations\\Integration\\": "tests/integration/",
+            "Ibexa\\Tests\\DoctrineMigrations\\Unit\\": "tests/unit/"
+        }
+    },
+    "scripts": {
+        "phpstan": "phpstan analyse",
+        "test": "phpunit"
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-6.0": "6.0.x-dev"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
