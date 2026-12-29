@@ -12,7 +12,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
-use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Platforms\SqlitePlatform;
 use Doctrine\Migrations\AbstractMigration;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
@@ -66,7 +66,7 @@ abstract class AbstractSqlMigration extends AbstractMigration
 
     protected function isSqlite(): bool
     {
-        return $this->platform instanceof SQLitePlatform;
+        return $this->platform instanceof SqlitePlatform;
     }
 
     final protected function isPlatform(SqlPlatform $platform): bool

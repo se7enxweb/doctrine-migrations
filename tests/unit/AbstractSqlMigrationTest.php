@@ -10,12 +10,12 @@ namespace Ibexa\Tests\DoctrineMigrations\Unit;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
-use Doctrine\DBAL\Platforms\MariaDB1010Platform;
+use Doctrine\DBAL\Platforms\MariaDb1027Platform;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\DBAL\Platforms\MySQL84Platform;
 use Doctrine\DBAL\Platforms\MySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
-use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Platforms\SqlitePlatform;
 use Doctrine\Migrations\Exception\AbortMigration;
 use Ibexa\Contracts\DoctrineMigrations\Migrations\MigrationRunContext;
 use Ibexa\Contracts\DoctrineMigrations\Migrations\SqlPlatform;
@@ -51,14 +51,14 @@ final class AbstractSqlMigrationTest extends TestCase
         yield 'MySQL' => [new MySQLPlatform(), SqlPlatform::MYSQL, false];
         yield 'MySQL 8.4' => [new MySQL84Platform(), SqlPlatform::MYSQL, false];
         yield 'MariaDB' => [new MariaDBPlatform(), SqlPlatform::MARIADB, false];
-        yield 'MariaDB 10.10' => [new MariaDB1010Platform(), SqlPlatform::MARIADB, false];
+        yield 'MariaDB 10.2.7' => [new MariaDb1027Platform(), SqlPlatform::MARIADB, false];
         yield 'PostgreSQL' => [new PostgreSQLPlatform(), SqlPlatform::POSTGRESQL, true];
-        yield 'SQLite' => [new SQLitePlatform(), SqlPlatform::SQLITE, true];
+        yield 'SQLite' => [new SqlitePlatform(), SqlPlatform::SQLITE, true];
     }
 
     public function testUnsupportedPlatformsAbortWithTheSupportedOnes(): void
     {
-        $migration = $this->createMigration(new SQLitePlatform());
+        $migration = $this->createMigration(new SqlitePlatform());
         $migration->supports(SqlPlatform::MYSQL, SqlPlatform::SQLITE);
 
         $this->expectException(AbortMigration::class);
@@ -75,7 +75,7 @@ final class AbstractSqlMigrationTest extends TestCase
 
         self::assertSame(
             ["SELECT 1;\nSELECT 2;", "SELECT '$separator';"],
-            $this->createMigration(new SQLitePlatform())->split($file),
+            $this->createMigration(new SqlitePlatform())->split($file),
         );
     }
 
@@ -83,17 +83,17 @@ final class AbstractSqlMigrationTest extends TestCase
     {
         $file = $this->createFile("SELECT 1; SELECT 2;\n");
 
-        self::assertSame(['SELECT 1', 'SELECT 2'], $this->createMigration(new SQLitePlatform())->split($file, ';'));
+        self::assertSame(['SELECT 1', 'SELECT 2'], $this->createMigration(new SqlitePlatform())->split($file, ';'));
 
         $this->expectException(InvalidArgumentException::class);
-        $this->createMigration(new SQLitePlatform())->split($file, '');
+        $this->createMigration(new SqlitePlatform())->split($file, '');
     }
 
     public function testAMissingFileIsNamed(): void
     {
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('/no/such/file.sql');
-        $this->createMigration(new SQLitePlatform())->split('/no/such/file.sql');
+        $this->createMigration(new SqlitePlatform())->split('/no/such/file.sql');
     }
 
     /**
@@ -108,7 +108,7 @@ final class AbstractSqlMigrationTest extends TestCase
         foreach ([new MySQLPlatform(), new MariaDBPlatform()] as $platform) {
             self::assertSame(self::TABLE . $expected . ';', $this->createMigration($platform, $context)->read($file));
         }
-        foreach ([new PostgreSQLPlatform(), new SQLitePlatform()] as $platform) {
+        foreach ([new PostgreSQLPlatform(), new SqlitePlatform()] as $platform) {
             self::assertSame(
                 self::TABLE . self::FILE_OPTIONS . ';',
                 $this->createMigration($platform, $context)->read($file),
@@ -141,7 +141,7 @@ final class AbstractSqlMigrationTest extends TestCase
 
     public function testDryRunComesFromTheContext(): void
     {
-        $platform = new SQLitePlatform();
+        $platform = new SqlitePlatform();
 
         self::assertFalse($this->createMigration($platform)->runsDry());
         self::assertTrue($this->createMigration($platform, new MigrationRunContext([], true))->runsDry());

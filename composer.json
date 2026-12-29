@@ -11,26 +11,26 @@
         }
     ],
     "require": {
-        "php": ">=8.4",
-        "doctrine/dbal": "^4.4",
-        "doctrine/doctrine-migrations-bundle": "^3.2 || ^4.0",
+        "php": ">=8.3",
+        "doctrine/dbal": "^3.9",
+        "doctrine/doctrine-migrations-bundle": "^3.2",
         "doctrine/migrations": "^3.9",
-        "psr/log": "^3.0",
-        "symfony/config": "^8.0",
-        "symfony/console": "^8.0",
-        "symfony/dependency-injection": "^8.0",
-        "symfony/http-kernel": "^8.0"
+        "psr/log": "^2.0 || ^3.0",
+        "symfony/config": "^7.0",
+        "symfony/console": "^7.0",
+        "symfony/dependency-injection": "^7.0",
+        "symfony/http-kernel": "^7.0"
     },
     "require-dev": {
-        "doctrine/doctrine-bundle": "^2.18 || ^3.0",
+        "doctrine/doctrine-bundle": "^2.13",
         "phpstan/phpstan": "^2.1",
         "phpstan/phpstan-phpunit": "^2.0",
         "phpunit/phpunit": "^11.5 || ^12.0",
-        "symfony/framework-bundle": "^8.0",
-        "symfony/yaml": "^8.0"
+        "symfony/framework-bundle": "^7.0",
+        "symfony/yaml": "^7.0"
     },
     "replace": {
-        "ibexa/doctrine-migrations": "^6.0"
+        "ibexa/doctrine-migrations": "self.version"
     },
     "autoload": {
         "psr-4": {
@@ -50,7 +50,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-6.0": "6.0.x-dev"
+            "dev-5.0": "5.0.x-dev"
         }
     },
     "config": {

@@ -9,7 +9,7 @@ declare(strict_types=1);
 namespace Ibexa\Tests\DoctrineMigrations\Integration;
 
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
-use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Platforms\SqlitePlatform;
 use Ibexa\Bundle\DoctrineMigrations\Migrations\RecordStorage;
 use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\AdjustNothing;
 use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\CreateAddresses;
@@ -128,7 +128,7 @@ final class NewSiteTest extends IntegrationTestCase
         $platform = $connection->getDatabasePlatform();
         $table = RecordStorage::TABLE_NAME;
 
-        if ($platform instanceof SQLitePlatform) {
+        if ($platform instanceof SqlitePlatform) {
             self::assertSame([
                 ['name' => 'version', 'type' => 'VARCHAR(191)', 'notnull' => 1, 'pk' => 1],
                 ['name' => 'executed_at', 'type' => 'DATETIME', 'notnull' => 0, 'pk' => 0],

@@ -120,7 +120,7 @@ final class CreateOrderTable extends AbstractSqlMigration implements IbexaMigrat
 {
     public static function getTargetVersion(): string
     {
-        return '6.0.1';
+        return '5.0.12';
     }
 
     public static function getCreationDate(): \DateTimeInterface

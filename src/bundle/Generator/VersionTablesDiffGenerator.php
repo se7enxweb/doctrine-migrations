@@ -12,7 +12,6 @@ use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Schema\AbstractAsset;
 use Doctrine\DBAL\Schema\AbstractSchemaManager;
-use Doctrine\DBAL\Schema\NamedObject;
 use Doctrine\Migrations\Generator\DiffGenerator;
 use Doctrine\Migrations\Generator\Generator;
 use Doctrine\Migrations\Generator\SqlGenerator;
@@ -65,7 +64,7 @@ final class VersionTablesDiffGenerator extends DiffGenerator
             }
 
             return $filterExpression === null
-                ? (bool)$siteFilter($asset)
+                ? ($siteFilter === null || (bool)$siteFilter($asset))
                 : preg_match($filterExpression, $name) === 1;
         };
 
@@ -78,10 +77,6 @@ final class VersionTablesDiffGenerator extends DiffGenerator
 
     private function getName(mixed $asset): string
     {
-        if ($asset instanceof NamedObject) {
-            return $asset->getObjectName()->toString();
-        }
-
         if ($asset instanceof AbstractAsset) {
             return $asset->getName();
         }
