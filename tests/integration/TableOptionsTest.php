@@ -15,7 +15,8 @@ use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\CreateWithOpti
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Tables made by a migration get the charset and collation the site has set, like tables made from a schema.
+ * Tables made by a migration get the charset and collation the site has set, like the tables the installer makes from
+ * a schema. The installer cannot do it in every case.
  */
 final class TableOptionsTest extends IntegrationTestCase
 {
@@ -23,7 +24,7 @@ final class TableOptionsTest extends IntegrationTestCase
      * @param array<string, string>|null $options
      */
     #[DataProvider('provideOptions')]
-    public function testTableOptions(?array $options, string $expectedCollation): void
+    public function testTableOptions(?array $options, string $expectedCollation, bool $installerFollows): void
     {
         $this->useSite([CreateWithOptions::class], tableOptions: $options);
         $connection = $this->getConnection();
@@ -34,29 +35,42 @@ final class TableOptionsTest extends IntegrationTestCase
         [$exitCode, $output] = $this->platform('migrate');
         self::assertSame(0, $exitCode, $output);
 
+        self::assertSame([$expectedCollation, $expectedCollation], $this->getCollations('test_options'));
+
+        if (!$installerFollows || $options === null) {
+            return;
+        }
+
         $connection = $this->getConnection();
         $config = new SchemaConfig();
-        $config->setDefaultTableOptions(['collation' => $expectedCollation]);
+        $config->setDefaultTableOptions($options);
         $schema = new Schema([], [], $config);
         $schema->createTable('test_reference')->addColumn('name', 'string', ['length' => 50]);
         foreach ($schema->toSql($connection->getDatabasePlatform()) as $statement) {
             $connection->executeStatement($statement);
         }
-
-        self::assertSame([$expectedCollation, $expectedCollation], $this->getCollations('test_options'));
         self::assertSame($this->getCollations('test_reference'), $this->getCollations('test_options'));
     }
 
     /**
-     * @return iterable<string, array{array<string, string>|null, string}>
+     * @return iterable<string, array{array<string, string>|null, string, bool}>
      */
     public static function provideOptions(): iterable
     {
-        yield 'no setting' => [null, 'utf8mb4_unicode_520_ci'];
-        yield 'charset and collation' => [['charset' => 'latin1', 'collation' => 'latin1_german2_ci'], 'latin1_german2_ci'];
-        yield 'charset and collate' => [['charset' => 'latin1', 'collate' => 'latin1_german2_ci'], 'latin1_german2_ci'];
-        yield 'collation only' => [['collation' => 'latin1_german1_ci'], 'latin1_german1_ci'];
-        yield 'charset only' => [['charset' => 'utf8mb4'], 'utf8mb4_unicode_ci'];
+        yield 'no setting' => [null, 'utf8mb4_unicode_520_ci', false];
+        yield 'charset and collation' => [
+            ['charset' => 'latin1', 'collation' => 'latin1_german2_ci'],
+            'latin1_german2_ci',
+            true,
+        ];
+        yield 'charset and collate' => [
+            ['charset' => 'latin1', 'collate' => 'latin1_german2_ci'],
+            'latin1_german2_ci',
+            true,
+        ];
+        // DBAL adds the charset utf8 here, which the server refuses.
+        yield 'collation only' => [['collation' => 'latin1_german1_ci'], 'latin1_german1_ci', false];
+        yield 'charset only' => [['charset' => 'utf8mb4'], 'utf8mb4_unicode_ci', true];
     }
 
     /**

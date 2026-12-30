@@ -70,11 +70,12 @@ final class AbstractSqlMigrationTest extends TestCase
     {
         $separator = '-- ibexa:sql-statement-separator';
         $file = $this->createFile(
-            "$separator\nSELECT 1;\nSELECT 2;\r\n$separator\r\n\n  \n$separator\nSELECT '$separator';\n$separator"
+            "$separator\nSELECT 1;\nSELECT 2;\r\n$separator\r\n\n  \n$separator\nSELECT '$separator';\n"
+            . "  $separator\nSELECT 3;\n$separator \t\r\nSELECT 4;\n\t$separator "
         );
 
         self::assertSame(
-            ["SELECT 1;\nSELECT 2;", "SELECT '$separator';"],
+            ["SELECT 1;\nSELECT 2;", "SELECT '$separator';", 'SELECT 3;', 'SELECT 4;'],
             $this->createMigration(new SqlitePlatform())->split($file),
         );
     }
@@ -97,7 +98,7 @@ final class AbstractSqlMigrationTest extends TestCase
     }
 
     /**
-     * @param array<string, string|null> $options
+     * @param array<string, mixed> $options
      */
     #[DataProvider('provideTableOptions')]
     public function testTableOptions(array $options, string $expected): void
@@ -117,13 +118,15 @@ final class AbstractSqlMigrationTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{array<string, string|null>, string}>
+     * @return iterable<string, array{array<string, mixed>, string}>
      */
     public static function provideTableOptions(): iterable
     {
         $both = 'DEFAULT CHARACTER SET latin1 COLLATE `latin1_bin`';
         yield 'none' => [[], self::FILE_OPTIONS];
         yield 'empty' => [['charset' => null, 'collation' => ''], self::FILE_OPTIONS];
+        yield 'not text' => [['charset' => 8, 'collation' => ['latin1_bin']], self::FILE_OPTIONS];
+        yield 'collation not text' => [['charset' => 'latin1', 'collation' => false, 'collate' => 'latin1_bin'], $both];
         yield 'charset and collation' => [['charset' => 'latin1', 'collation' => 'latin1_bin'], $both];
         yield 'charset and collate' => [['charset' => 'latin1', 'collate' => 'latin1_bin'], $both];
         yield 'charset' => [['charset' => 'latin1'], 'DEFAULT CHARACTER SET latin1 COLLATE `latin1_unicode_ci`'];
@@ -163,5 +166,22 @@ final class AbstractSqlMigrationTest extends TestCase
         file_put_contents($file, $content);
 
         return $file;
+    }
+
+    /**
+     * Service definitions of sites use the name of the argument.
+     */
+    public function testTheContextCanBeGivenByName(): void
+    {
+        $connection = $this->createStub(Connection::class);
+        $connection->method('getDatabasePlatform')->willReturn(new SQLitePlatform());
+
+        $migration = new ExposedMigration(
+            connection: $connection,
+            logger: new NullLogger(),
+            migrationRunContext: new MigrationRunContext([], true),
+        );
+
+        self::assertTrue($migration->runsDry());
     }
 }
