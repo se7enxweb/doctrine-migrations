@@ -29,8 +29,8 @@ define('CHECK_USER', $user);
 
 // The test kernel of user, with a directory for the migrations of the project as every site has it
 $kernel = str_replace(
-    ['final class IbexaTestKernel', '__DIR__'],
-    ['class CheckedKernel', var_export($user . '/tests/integration', true)],
+    ['final class IbexaTestKernel', 'class IbexaTestKernel', '__DIR__'],
+    ['class CheckedKernel', 'class CheckedKernel', var_export($user . '/tests/integration', true)],
     (string)file_get_contents($user . '/tests/integration/IbexaTestKernel.php')
 );
 file_put_contents($work . '/CheckedKernel.php', $kernel);
