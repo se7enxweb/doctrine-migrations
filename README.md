@@ -223,6 +223,6 @@ The tests delete every table of the database they are given.
 
 ## License
 
-Copyright (C) 7x. All rights reserved.
+Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
 
 GNU General Public License v2.0 (or any later version), see [LICENSE](LICENSE).
