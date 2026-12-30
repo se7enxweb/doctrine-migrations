@@ -32,6 +32,8 @@ final class ExposedMigration extends AbstractSqlMigration
             'mariadb' => $this->isMariaDB(),
             'postgresql' => $this->isPostgreSQL(),
             'sqlite' => $this->isSqlite(),
+            'oracle' => $this->isOracle(),
+            'sqlserver' => $this->isSqlServer(),
         ];
     }
 

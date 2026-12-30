@@ -13,8 +13,10 @@ use DateTimeInterface;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\OraclePlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SqlitePlatform;
+use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\DBAL\SQL\Parser;
 use Doctrine\DBAL\Types\Type;
 use Doctrine\Migrations\Generator\FileBuilder;
@@ -65,6 +67,11 @@ final class SqlFileBuilder implements FileBuilder
 
     private function end(string $sql): string
     {
+        // SQL*Plus runs a PL/SQL block at a line with a slash.
+        if ($this->connection->getDatabasePlatform() instanceof OraclePlatform && str_ends_with(rtrim($sql), ';')) {
+            return rtrim($sql) . "\n/";
+        }
+
         $sql = rtrim($sql, "; \n\r\t");
         $lastLine = substr((string)strrchr("\n" . $sql, "\n"), 1);
 
@@ -160,7 +167,7 @@ final class SqlFileBuilder implements FileBuilder
         $quoted = $this->connection->quote($text);
         assert(is_string($quoted));
 
-        return $quoted;
+        return $platform instanceof SQLServerPlatform ? 'N' . $quoted : $quoted;
     }
 
     private function toBinaryLiteral(string $bytes): string
@@ -168,6 +175,11 @@ final class SqlFileBuilder implements FileBuilder
         $platform = $this->connection->getDatabasePlatform();
         $hex = bin2hex($bytes);
 
-        return $platform instanceof PostgreSQLPlatform ? sprintf("'\\x%s'::bytea", $hex) : sprintf("X'%s'", $hex);
+        return match (true) {
+            $platform instanceof PostgreSQLPlatform => sprintf("'\\x%s'::bytea", $hex),
+            $platform instanceof OraclePlatform => sprintf("HEXTORAW('%s')", $hex),
+            $platform instanceof SQLServerPlatform => '0x' . $hex,
+            default => sprintf("X'%s'", $hex),
+        };
     }
 }

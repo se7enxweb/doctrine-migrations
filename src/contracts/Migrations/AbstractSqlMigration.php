@@ -11,8 +11,10 @@ namespace Ibexa\Contracts\DoctrineMigrations\Migrations;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
+use Doctrine\DBAL\Platforms\OraclePlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SqlitePlatform;
+use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\Migrations\AbstractMigration;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
@@ -42,11 +44,12 @@ abstract class AbstractSqlMigration extends AbstractMigration
     }
 
     /**
-     * MySQL and MariaDB commit on every schema change, so a transaction would promise a rollback they cannot do.
+     * MySQL, MariaDB and Oracle commit on every schema change, so a transaction would promise a rollback they cannot do.
+     * A migration that changes only data may return true.
      */
     public function isTransactional(): bool
     {
-        return !$this->isMySQL() && !$this->isMariaDB();
+        return !$this->isMySQL() && !$this->isMariaDB() && !$this->isOracle();
     }
 
     protected function isMySQL(): bool
@@ -69,6 +72,16 @@ abstract class AbstractSqlMigration extends AbstractMigration
         return $this->platform instanceof SqlitePlatform;
     }
 
+    protected function isOracle(): bool
+    {
+        return $this->platform instanceof OraclePlatform;
+    }
+
+    protected function isSqlServer(): bool
+    {
+        return $this->platform instanceof SQLServerPlatform;
+    }
+
     final protected function isPlatform(SqlPlatform $platform): bool
     {
         return match ($platform) {
@@ -76,6 +89,8 @@ abstract class AbstractSqlMigration extends AbstractMigration
             SqlPlatform::MARIADB => $this->isMariaDB(),
             SqlPlatform::POSTGRESQL => $this->isPostgreSQL(),
             SqlPlatform::SQLITE => $this->isSqlite(),
+            SqlPlatform::ORACLE => $this->isOracle(),
+            SqlPlatform::SQLSERVER => $this->isSqlServer(),
         };
     }
 

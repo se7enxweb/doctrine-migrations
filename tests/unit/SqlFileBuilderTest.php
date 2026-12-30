@@ -15,8 +15,10 @@ use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\DBAL\Platforms\MySQLPlatform;
+use Doctrine\DBAL\Platforms\OraclePlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SqlitePlatform;
+use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\Migrations\Query\Query;
 use Ibexa\Bundle\DoctrineMigrations\Generator\SqlFileBuilder;
 use InvalidArgumentException;
@@ -119,6 +121,8 @@ final class SqlFileBuilderTest extends TestCase
             [new MySQLPlatform(), "1, '1', 7, '7', X'00ff'"],
             [new SqlitePlatform(), "1, '1', 7, '7', X'00ff'"],
             [new PostgreSQLPlatform(), "true, '1', '7', '7', '\\x00ff'::bytea"],
+            [new OraclePlatform(), "1, '1', 7, '7', HEXTORAW('00ff')"],
+            [new SQLServerPlatform(), "1, N'1', 7, N'7', 0x00ff"],
         ];
         foreach ($platforms as [$platform, $expected]) {
             $query = new Query('SELECT ?, ?, ?, ?, ?', [true, true, '7', 7, "\0\xff"], [0 => 'boolean', 2 => 'integer', 4 => ParameterType::BINARY]);
@@ -145,6 +149,9 @@ final class SqlFileBuilderTest extends TestCase
     {
         $file = $this->build(new MySQLPlatform(), new Query('SELECT 1;'), new Query('SELECT 2 -- two'));
         self::assertStringContainsString("SELECT 1;\nSELECT 2 -- two\n;\n", $file);
+
+        $file = $this->build(new OraclePlatform(), new Query('SELECT 1 FROM dual'), new Query('BEGIN NULL; END;'));
+        self::assertStringContainsString("SELECT 1 FROM dual;\nBEGIN NULL; END;\n/\n", $file);
     }
 
     private function build(AbstractPlatform $platform, Query ...$queries): string
