@@ -16,6 +16,7 @@ use Ibexa\Contracts\DoctrineMigrations\Migrations\MigrationRunContext;
 use LogicException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Argument\BoundArgument;
+use Symfony\Component\DependencyInjection\Argument\ServiceLocatorArgument;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\Compiler\ServiceLocatorTagPass;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -27,9 +28,9 @@ use Symfony\Component\DependencyInjection\Reference;
  */
 final class PlatformMigrationsPass implements CompilerPassInterface
 {
-    private const string PROJECT_CONFIGURATION = 'doctrine.migrations.configuration';
-    private const string PROJECT_MIGRATION_TAG = 'doctrine_migrations.migration';
-    private const string TABLE_OPTIONS_PARAMETER = 'ibexa.schema.default_table_options';
+    private const PROJECT_CONFIGURATION = 'doctrine.migrations.configuration';
+    private const PROJECT_REPOSITORY = 'doctrine.migrations.service_migrations_repository';
+    private const SITE_TABLE_OPTIONS = 'ibexa.schema.default_table_options';
 
     public function process(ContainerBuilder $container): void
     {
@@ -40,13 +41,15 @@ final class PlatformMigrationsPass implements CompilerPassInterface
             );
         }
 
-        if ($container->hasParameter(self::TABLE_OPTIONS_PARAMETER)) {
+        if ($container->hasParameter(self::SITE_TABLE_OPTIONS)) {
             $container
                 ->getDefinition('ibexa.doctrine_migrations.run_context')
-                ->setArgument(0, '%' . self::TABLE_OPTIONS_PARAMETER . '%');
+                ->setArgument(0, '%' . self::SITE_TABLE_OPTIONS . '%');
         }
 
+        // The service id, usually the class name, is the version: records hold it, and commands take it.
         $migrations = [];
+        $classes = [];
         foreach (array_keys($container->findTaggedServiceIds(IbexaMigrationTag::TAG)) as $id) {
             $definition = $container->getDefinition($id);
             if ($definition->isAbstract()) {
@@ -63,28 +66,50 @@ final class PlatformMigrationsPass implements CompilerPassInterface
                 ));
             }
 
-            $this->prepare($definition);
-            $migrations[$class] = new Reference($id);
+            $this->prepare($definition, $this->takeFromProject($container, $id));
+            $migrations[$id] = new Reference($id);
+            $classes[$id] = $class;
         }
 
         $container
             ->getDefinition(IbexaOnlyMigrationsRepository::SERVICE_ID)
             ->setArguments([ServiceLocatorTagPass::register($container, $migrations), array_keys($migrations)]);
+
+        $container
+            ->getDefinition('ibexa.doctrine_migrations.dependency_factory_builder')
+            ->addArgument($classes);
     }
 
-    private function prepare(Definition $definition): void
+    /**
+     * A migration that got the platform tag late may already count as a migration of the project.
+     */
+    private function takeFromProject(ContainerBuilder $container, string $id): bool
     {
-        // Set by autoconfiguration when the project turns on "enable_service_migrations".
-        $definition->clearTag(self::PROJECT_MIGRATION_TAG);
+        $migrations = $container->hasDefinition(self::PROJECT_REPOSITORY)
+            ? $container->getDefinition(self::PROJECT_REPOSITORY)->getArgument(0)
+            : null;
+        if (!$migrations instanceof ServiceLocatorArgument || !isset($migrations->getValues()[$id])) {
+            return false;
+        }
 
+        $container->getDefinition($id)->clearTag(HidePlatformMigrationsPass::PROJECT_MIGRATION_TAG);
+        $migrations->setValues(array_diff_key($migrations->getValues(), [$id => true]));
+
+        return true;
+    }
+
+    private function prepare(Definition $definition, bool $takenByProject): void
+    {
         // A migration object can run once only. A dry run and a real one in the same process need one each.
         $definition->setShared(false);
 
-        $definition->setBindings($definition->getBindings() + [
+        $bindings = [
             Connection::class => $this->bind('ibexa.doctrine_migrations.connection'),
             LoggerInterface::class => $this->bind('ibexa.doctrine_migrations.logger'),
             MigrationRunContext::class => $this->bind('ibexa.doctrine_migrations.run_context'),
-        ]);
+        ];
+        // What Doctrine's bundle has bound for a migration of the project does not fit a platform migration.
+        $definition->setBindings($takenByProject ? $bindings + $definition->getBindings() : $definition->getBindings() + $bindings);
     }
 
     private function bind(string $id): BoundArgument

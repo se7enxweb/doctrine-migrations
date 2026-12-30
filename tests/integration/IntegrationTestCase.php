@@ -11,6 +11,7 @@ namespace Ibexa\Tests\DoctrineMigrations\Integration;
 use Doctrine\DBAL\Connection;
 use Doctrine\Migrations\DependencyFactory;
 use Ibexa\Bundle\DoctrineMigrations\Migrations\RecordStorage;
+use Ibexa\Bundle\DoctrineMigrations\Migrations\SchemaManagerFactory;
 use Ibexa\Contracts\DoctrineMigrations\Migrations\IbexaOnlyDependencyFactory;
 use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\AdjustNothing;
 use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\CreateAddresses;
@@ -23,19 +24,22 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\ApplicationTester;
 
+/**
+ * @phpstan-import-type KernelSettings from TestKernel
+ */
 abstract class IntegrationTestCase extends TestCase
 {
     /** In running order, while the order of the names is the other way round. */
-    protected const array MIGRATIONS = [
+    protected const MIGRATIONS = [
         CreateOrders::class,
         CreateInvoices::class,
         CreateAddresses::class,
         AdjustNothing::class,
     ];
 
-    protected const string PROJECT_TABLE = 'doctrine_migration_versions';
-    protected const string PROJECT_MIGRATION = Version20260101000000::class;
-    protected const string PROJECT_DIRECTORY = __DIR__ . '/Fixtures/Project';
+    protected const PROJECT_TABLE = 'doctrine_migration_versions';
+    protected const PROJECT_MIGRATION = Version20260101000000::class;
+    protected const PROJECT_DIRECTORY = __DIR__ . '/Fixtures/Project';
 
     private ?TestKernel $kernel = null;
 
@@ -50,22 +54,25 @@ abstract class IntegrationTestCase extends TestCase
 
     protected function tearDown(): void
     {
-        $this->kernel?->shutdown();
+        if ($this->kernel !== null) {
+            $this->kernel->shutdown();
+        }
         $this->kernel = null;
-        restore_exception_handler();
     }
 
     /**
-     * @param list<class-string> $migrations
-     * @param mixed ...$settings further arguments of the test kernel, by name
+     * @param array<class-string> $migrations
+     * @param KernelSettings $settings
      */
     protected function useSite(
         array $migrations = self::MIGRATIONS,
         string $projectDirectory = self::PROJECT_DIRECTORY,
-        mixed ...$settings,
+        array $settings = []
     ): TestKernel {
-        $this->kernel?->shutdown();
-        $this->kernel = new TestKernel($migrations, $projectDirectory, ...$settings); // @phpstan-ignore argument.type
+        if ($this->kernel !== null) {
+            $this->kernel->shutdown();
+        }
+        $this->kernel = new TestKernel($migrations, $projectDirectory, $settings);
         $this->kernel->boot();
 
         return $this->kernel;
@@ -81,7 +88,7 @@ abstract class IntegrationTestCase extends TestCase
     protected function console(
         string $command,
         array $input = [],
-        int $verbosity = OutputInterface::VERBOSITY_NORMAL,
+        int $verbosity = OutputInterface::VERBOSITY_NORMAL
     ): array {
         assert($this->kernel !== null);
         $this->kernel->shutdown();
@@ -103,7 +110,7 @@ abstract class IntegrationTestCase extends TestCase
     protected function platform(
         string $command,
         array $input = [],
-        int $verbosity = OutputInterface::VERBOSITY_NORMAL,
+        int $verbosity = OutputInterface::VERBOSITY_NORMAL
     ): array {
         return $this->console('ibexa:doctrine:migrations:' . $command, $input, $verbosity);
     }
@@ -133,7 +140,7 @@ abstract class IntegrationTestCase extends TestCase
      */
     protected function getTables(): array
     {
-        $tables = $this->getConnection()->createSchemaManager()->listTableNames();
+        $tables = SchemaManagerFactory::create($this->getConnection())->listTableNames();
         sort($tables);
 
         return array_map(static fn (string $table): string => (string)preg_replace('/^public\./', '', $table), $tables);
@@ -163,7 +170,7 @@ abstract class IntegrationTestCase extends TestCase
     protected function createRecordTable(
         string $table,
         array $records,
-        array $columns = ['version', 'executed_at', 'execution_time'],
+        array $columns = ['version', 'executed_at', 'execution_time']
     ): void {
         $connection = $this->getConnection();
         $connection->executeStatement(sprintf(
@@ -175,7 +182,7 @@ abstract class IntegrationTestCase extends TestCase
             $columns[2],
         ));
         foreach ($records as $version => [$date, $duration]) {
-            $connection->insert($table, array_combine($columns, [$version, $date, $duration]));
+            $connection->insert($table, [$columns[0] => $version, $columns[1] => $date, $columns[2] => $duration]);
         }
     }
 

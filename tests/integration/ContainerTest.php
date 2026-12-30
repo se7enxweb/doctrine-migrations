@@ -10,8 +10,8 @@ namespace Ibexa\Tests\DoctrineMigrations\Integration;
 
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Doctrine\Bundle\MigrationsBundle\DoctrineMigrationsBundle;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
 use Doctrine\Migrations\Configuration\Configuration;
 use Doctrine\Migrations\DependencyFactory;
 use Doctrine\Migrations\MigrationsRepository;
@@ -33,12 +33,12 @@ final class ContainerTest extends IntegrationTestCase
 {
     public function testTheOrderOfTheBundlesDoesNotMatter(): void
     {
-        $this->useSite(siteBundles: [
+        $this->useSite(self::MIGRATIONS, self::PROJECT_DIRECTORY, ['siteBundles' => [
             IbexaDoctrineMigrationsBundle::class,
             DoctrineMigrationsBundle::class,
             DoctrineBundle::class,
             FrameworkBundle::class,
-        ]);
+        ]]);
 
         self::assertStringContainsString('4 migrations are available', $this->platform('up-to-date')[1]);
     }
@@ -128,7 +128,7 @@ final class ContainerTest extends IntegrationTestCase
             );
         }
 
-        self::assertSame(array_fill(0, 20, self::MIGRATIONS), array_map(array_values(...), $orders));
+        self::assertSame(array_fill(0, 20, self::MIGRATIONS), array_map('array_values', $orders));
     }
 
     /**

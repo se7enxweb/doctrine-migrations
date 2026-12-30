@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Ibexa\Tests\DoctrineMigrations\Unit;
 
+use Doctrine\Migrations\Version\Comparator;
 use Doctrine\Migrations\Version\Version;
 use Ibexa\Bundle\DoctrineMigrations\Comparator\IbexaMigrationComparator;
 use Ibexa\Tests\DoctrineMigrations\Unit\Fixtures\AMigrationFor4621;
@@ -44,5 +45,34 @@ final class IbexaMigrationComparatorTest extends TestCase
                 );
             }
         }
+    }
+
+    public function testAnotherComparatorDecidesBetweenClassesWithoutPlace(): void
+    {
+        $reversed = $this->createStub(Comparator::class);
+        $reversed->method('compare')->willReturnCallback(
+            static fn (Version $a, Version $b): int => strcmp((string)$b, (string)$a)
+        );
+        $versions = array_map(static fn (string $class): Version => new Version($class), [
+            AMigrationWithoutPlace::class,
+            CMigrationFor500::class,
+            BMigrationWithoutPlace::class,
+            'Vendor\Gone\B',
+            EMigrationFor464::class,
+            'Vendor\Gone\A',
+        ]);
+        usort($versions, [new IbexaMigrationComparator($reversed), 'compare']);
+
+        self::assertSame(
+            [
+                'Vendor\Gone\A',
+                'Vendor\Gone\B',
+                EMigrationFor464::class,
+                CMigrationFor500::class,
+                BMigrationWithoutPlace::class,
+                AMigrationWithoutPlace::class,
+            ],
+            array_map('strval', $versions)
+        );
     }
 }

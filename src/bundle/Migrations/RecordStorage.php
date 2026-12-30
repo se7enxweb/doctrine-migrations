@@ -10,6 +10,8 @@ namespace Ibexa\Bundle\DoctrineMigrations\Migrations;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\TableExistsException;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Migrations\Metadata\ExecutedMigration;
 use Doctrine\Migrations\Metadata\ExecutedMigrationsList;
@@ -17,7 +19,6 @@ use Doctrine\Migrations\Metadata\Storage\MetadataStorage;
 use Doctrine\Migrations\Metadata\Storage\TableMetadataStorage;
 use Doctrine\Migrations\Metadata\Storage\TableMetadataStorageConfiguration;
 use Doctrine\Migrations\MigrationsRepository;
-use Doctrine\Migrations\Query\Query;
 use Doctrine\Migrations\Version\Comparator;
 use Doctrine\Migrations\Version\ExecutionResult;
 use Doctrine\Migrations\Version\Version;
@@ -25,31 +26,47 @@ use Doctrine\Migrations\Version\Version;
 /**
  * Records finished platform migrations in a table of their own.
  *
- * The first releases recorded them in the project's table. A migration found there counts as finished, and its record
+ * It has no getSql() method on purpose: Doctrine would add the statements to the file of "--write-sql", which is meant for
+ * databases that may not have this table yet.
+ *
+ * Releases 4.6.33 and 5.0.11 recorded them in the project's table. A migration found there counts as finished, and its record
  * moves over with the first command that writes. The new record is always written before the old one is deleted, so an
  * interrupted move leaves two records at worst, and the next run cleans up.
  */
 final class RecordStorage implements MetadataStorage
 {
-    public const string TABLE_NAME = 'ibexa_doctrine_migration_versions';
+    public const TABLE_NAME = 'ibexa_doctrine_migration_versions';
 
-    private readonly TableMetadataStorageConfiguration $table;
+    private TableMetadataStorageConfiguration $table;
 
-    private readonly TableMetadataStorage $storage;
+    private TableMetadataStorage $storage;
 
     private bool $skipInitialization = false;
+
+    private Connection $connection;
+
+    private MigrationsRepository $repository;
+
+    private Comparator $comparator;
+
+    private ?TableMetadataStorageConfiguration $projectTable;
 
     /**
      * @param TableMetadataStorageConfiguration|null $projectTable null if the project does not record in a table
      */
     public function __construct(
-        private readonly Connection $connection,
-        private readonly MigrationsRepository $repository,
-        private readonly Comparator $comparator,
-        private readonly ?TableMetadataStorageConfiguration $projectTable,
+        Connection $connection,
+        MigrationsRepository $repository,
+        Comparator $comparator,
+        ?TableMetadataStorageConfiguration $projectTable
     ) {
         $this->table = self::createTableConfiguration();
         $this->storage = new TableMetadataStorage($connection, $comparator, $this->table);
+
+        $this->connection = $connection;
+        $this->repository = $repository;
+        $this->comparator = $comparator;
+        $this->projectTable = $projectTable;
     }
 
     public static function createTableConfiguration(): TableMetadataStorageConfiguration
@@ -122,19 +139,15 @@ final class RecordStorage implements MetadataStorage
         });
     }
 
-    /**
-     * Statements that record a migration, for the file written by "--write-sql".
-     *
-     * @return iterable<Query>
-     */
-    public function getSql(ExecutionResult $result): iterable
-    {
-        return $this->storage->getSql($result);
-    }
-
     private function initialize(): void
     {
-        $this->storage->ensureInitialized();
+        try {
+            $this->storage->ensureInitialized();
+        } catch (TableExistsException|UniqueConstraintViolationException $e) {
+            // Another process has created the table meanwhile. PostgreSQL may report that as a duplicate key.
+            $this->storage->ensureInitialized();
+        }
+
         $this->takeOverProjectRecords();
     }
 
@@ -148,16 +161,28 @@ final class RecordStorage implements MetadataStorage
         $executedMigrations = $this->storage->getExecutedMigrations();
         foreach ($projectRecords as $version => $record) {
             if (!$executedMigrations->hasMigration(new Version($version))) {
-                $this->connection->insert($this->table->getTableName(), [
-                    $this->table->getVersionColumnName() => $version,
-                    $this->table->getExecutedAtColumnName() => $record['executed_at'],
-                    $this->table->getExecutionTimeColumnName() => $record['execution_time'],
-                ]);
+                $this->takeOver($version, $record);
             }
 
             $this->connection->delete($this->projectTable->getTableName(), [
                 $this->projectTable->getVersionColumnName() => $version,
             ]);
+        }
+    }
+
+    /**
+     * @param array{executed_at: string|null, execution_time: int|string|null} $record
+     */
+    private function takeOver(string $version, array $record): void
+    {
+        try {
+            $this->connection->insert($this->table->getTableName(), [
+                $this->table->getVersionColumnName() => $version,
+                $this->table->getExecutedAtColumnName() => $record['executed_at'],
+                $this->table->getExecutionTimeColumnName() => $record['execution_time'],
+            ]);
+        } catch (UniqueConstraintViolationException $e) {
+            // Another process has written the same record meanwhile.
         }
     }
 
@@ -195,7 +220,7 @@ final class RecordStorage implements MetadataStorage
     private function hasProjectTable(string $name): bool
     {
         return strcasecmp($name, $this->table->getTableName()) !== 0
-            && $this->connection->createSchemaManager()->tablesExist([$name]);
+            && SchemaManagerFactory::create($this->connection)->tablesExist([$name]);
     }
 
     /**
@@ -221,7 +246,7 @@ final class RecordStorage implements MetadataStorage
      *
      * @return T
      */
-    private function withoutSchemaFilter(callable $task): mixed
+    private function withoutSchemaFilter(callable $task)
     {
         return SchemaFilter::replaceDuring($this->connection->getConfiguration(), static fn (): bool => true, $task);
     }

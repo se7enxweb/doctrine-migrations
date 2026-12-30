@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Ibexa\Bundle\DoctrineMigrations;
 
+use Ibexa\Bundle\DoctrineMigrations\DependencyInjection\Compiler\HidePlatformMigrationsPass;
 use Ibexa\Bundle\DoctrineMigrations\DependencyInjection\Compiler\PlatformMigrationsPass;
 use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -20,7 +21,9 @@ final class IbexaDoctrineMigrationsBundle extends Bundle
 {
     public function build(ContainerBuilder $container): void
     {
-        // Ahead of the pass of Doctrine's bundle, which must not get to see platform migrations.
-        $container->addCompilerPass(new PlatformMigrationsPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 10);
+        $container->addCompilerPass(new HidePlatformMigrationsPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 10);
+
+        // After the passes of other packages and the kernel, which runs with -10000: they may still add the tag.
+        $container->addCompilerPass(new PlatformMigrationsPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, -20000);
     }
 }

@@ -13,18 +13,17 @@ use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\AdjustNothing;
 use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\CreateAddresses;
 use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\CreateInvoices;
 use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\CreateOrders;
-use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * A site whose finished platform migrations are recorded in the project's table by an older release.
  */
 final class UpdatedSiteTest extends IntegrationTestCase
 {
-    private const array ORDERS_RECORD = ['2026-11-10 10:00:00', 12];
-    private const array INVOICES_RECORD = ['2026-11-10 10:00:01', 34];
-    private const array PROJECT_RECORD = ['2026-11-10 10:00:02', 56];
+    private const ORDERS_RECORD = ['2026-11-10 10:00:00', 12];
+    private const INVOICES_RECORD = ['2026-11-10 10:00:01', 34];
+    private const PROJECT_RECORD = ['2026-11-10 10:00:02', 56];
 
-    private const array OLD_RECORDS = [
+    private const OLD_RECORDS = [
         CreateOrders::class => self::ORDERS_RECORD,
         CreateInvoices::class => self::INVOICES_RECORD,
         self::PROJECT_MIGRATION => self::PROJECT_RECORD,
@@ -134,12 +133,12 @@ final class UpdatedSiteTest extends IntegrationTestCase
 
     public function testNamesOfTheProjectTableAreRespected(): void
     {
-        $this->useSite(projectConfig: ['storage' => ['table_storage' => [
+        $this->useSite(self::MIGRATIONS, self::PROJECT_DIRECTORY, ['projectConfig' => ['storage' => ['table_storage' => [
             'table_name' => 'site_versions',
             'version_column_name' => 'migration',
             'executed_at_column_name' => 'finishedAt',
             'execution_time_column_name' => 'duration',
-        ]]]);
+        ]]]]);
         $this->createRecordTable('site_versions', self::OLD_RECORDS, ['migration', 'finishedAt', 'duration']);
 
         [$exitCode, $output] = $this->platform('up-to-date');
@@ -153,7 +152,9 @@ final class UpdatedSiteTest extends IntegrationTestCase
 
     public function testRecordsSurviveWhenTheProjectUsesTheSameTable(): void
     {
-        $this->useSite(projectConfig: ['storage' => ['table_storage' => ['table_name' => RecordStorage::TABLE_NAME]]]);
+        $this->useSite(self::MIGRATIONS, self::PROJECT_DIRECTORY, [
+            'projectConfig' => ['storage' => ['table_storage' => ['table_name' => RecordStorage::TABLE_NAME]]],
+        ]);
         $this->createRecordTable(RecordStorage::TABLE_NAME, self::OLD_RECORDS);
 
         [$exitCode, $output] = $this->platform('migrate');
@@ -177,7 +178,9 @@ final class UpdatedSiteTest extends IntegrationTestCase
 
     public function testASchemaFilterDoesNotHideTheRecords(): void
     {
-        $this->useSite(connection: ['schema_filter' => '~^(?!ibexa_|doctrine_)~']);
+        $this->useSite(self::MIGRATIONS, self::PROJECT_DIRECTORY, [
+            'connection' => ['schema_filter' => '~^(?!ibexa_|doctrine_)~'],
+        ]);
         $this->createSite(self::OLD_RECORDS);
 
         [$exitCode, $output] = $this->platform('migrate');
@@ -189,7 +192,9 @@ final class UpdatedSiteTest extends IntegrationTestCase
         self::assertStringContainsString('Already at the latest version', $output);
     }
 
-    #[DataProvider('provideMarkCommands')]
+    /**
+     * @dataProvider provideMarkCommands
+     */
     public function testMarkingAMigrationKnowsOldRecords(string $option, int $expectedExitCode, bool $recorded): void
     {
         $this->createSite(self::OLD_RECORDS);

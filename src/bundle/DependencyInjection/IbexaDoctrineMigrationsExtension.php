@@ -15,7 +15,7 @@ use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
 
 final class IbexaDoctrineMigrationsExtension extends Extension
 {
-    public const string ALIAS = 'ibexa_doctrine_migrations';
+    public const ALIAS = 'ibexa_doctrine_migrations';
 
     public function getAlias(): string
     {
