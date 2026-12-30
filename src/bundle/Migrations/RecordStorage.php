@@ -10,6 +10,8 @@ namespace Ibexa\Bundle\DoctrineMigrations\Migrations;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\TableExistsException;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Migrations\Metadata\ExecutedMigration;
 use Doctrine\Migrations\Metadata\ExecutedMigrationsList;
@@ -17,7 +19,6 @@ use Doctrine\Migrations\Metadata\Storage\MetadataStorage;
 use Doctrine\Migrations\Metadata\Storage\TableMetadataStorage;
 use Doctrine\Migrations\Metadata\Storage\TableMetadataStorageConfiguration;
 use Doctrine\Migrations\MigrationsRepository;
-use Doctrine\Migrations\Query\Query;
 use Doctrine\Migrations\Version\Comparator;
 use Doctrine\Migrations\Version\ExecutionResult;
 use Doctrine\Migrations\Version\Version;
@@ -25,7 +26,10 @@ use Doctrine\Migrations\Version\Version;
 /**
  * Records finished platform migrations in a table of their own.
  *
- * The first releases recorded them in the project's table. A migration found there counts as finished, and its record
+ * It has no getSql() method on purpose: Doctrine would add the statements to the file of "--write-sql", which is meant for
+ * databases that may not have this table yet.
+ *
+ * Releases 4.6.33 and 5.0.11 recorded them in the project's table. A migration found there counts as finished, and its record
  * moves over with the first command that writes. The new record is always written before the old one is deleted, so an
  * interrupted move leaves two records at worst, and the next run cleans up.
  */
@@ -122,19 +126,15 @@ final class RecordStorage implements MetadataStorage
         });
     }
 
-    /**
-     * Statements that record a migration, for the file written by "--write-sql".
-     *
-     * @return iterable<Query>
-     */
-    public function getSql(ExecutionResult $result): iterable
-    {
-        return $this->storage->getSql($result);
-    }
-
     private function initialize(): void
     {
-        $this->storage->ensureInitialized();
+        try {
+            $this->storage->ensureInitialized();
+        } catch (TableExistsException|UniqueConstraintViolationException) {
+            // Another process has created the table meanwhile. PostgreSQL may report that as a duplicate key.
+            $this->storage->ensureInitialized();
+        }
+
         $this->takeOverProjectRecords();
     }
 
@@ -148,16 +148,28 @@ final class RecordStorage implements MetadataStorage
         $executedMigrations = $this->storage->getExecutedMigrations();
         foreach ($projectRecords as $version => $record) {
             if (!$executedMigrations->hasMigration(new Version($version))) {
-                $this->connection->insert($this->table->getTableName(), [
-                    $this->table->getVersionColumnName() => $version,
-                    $this->table->getExecutedAtColumnName() => $record['executed_at'],
-                    $this->table->getExecutionTimeColumnName() => $record['execution_time'],
-                ]);
+                $this->takeOver($version, $record);
             }
 
             $this->connection->delete($this->projectTable->getTableName(), [
                 $this->projectTable->getVersionColumnName() => $version,
             ]);
+        }
+    }
+
+    /**
+     * @param array{executed_at: string|null, execution_time: int|string|null} $record
+     */
+    private function takeOver(string $version, array $record): void
+    {
+        try {
+            $this->connection->insert($this->table->getTableName(), [
+                $this->table->getVersionColumnName() => $version,
+                $this->table->getExecutedAtColumnName() => $record['executed_at'],
+                $this->table->getExecutionTimeColumnName() => $record['execution_time'],
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            // Another process has written the same record meanwhile.
         }
     }
 

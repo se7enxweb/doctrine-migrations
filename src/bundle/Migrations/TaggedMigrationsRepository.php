@@ -17,23 +17,23 @@ use Doctrine\Migrations\Version\Version;
 use Psr\Container\ContainerInterface;
 
 /**
- * Holds the migrations that are registered as tagged services, and no others.
+ * Holds the migrations that are registered as tagged services, and no others. Their version is the service id.
  */
 final class TaggedMigrationsRepository implements MigrationsRepository
 {
     /**
-     * @param ContainerInterface $migrations migration services by class name
-     * @param list<class-string<AbstractMigration>> $classes
+     * @param ContainerInterface $migrations migration services by id
+     * @param list<string> $ids
      */
     public function __construct(
         private readonly ContainerInterface $migrations,
-        private readonly array $classes,
+        private readonly array $ids,
     ) {
     }
 
     public function hasMigration(string $version): bool
     {
-        return in_array($version, $this->classes, true);
+        return in_array($version, $this->ids, true);
     }
 
     public function getMigration(Version $version): AvailableMigration
@@ -51,8 +51,8 @@ final class TaggedMigrationsRepository implements MigrationsRepository
     public function getMigrations(): AvailableMigrationsSet
     {
         return new AvailableMigrationsSet(array_map(
-            fn (string $class): AvailableMigration => $this->getMigration(new Version($class)),
-            $this->classes,
+            fn (string $id): AvailableMigration => $this->getMigration(new Version($id)),
+            $this->ids,
         ));
     }
 }

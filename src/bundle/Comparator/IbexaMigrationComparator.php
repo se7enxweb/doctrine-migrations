@@ -13,30 +13,51 @@ use Doctrine\Migrations\Version\Version;
 use Ibexa\Contracts\DoctrineMigrations\Migrations\IbexaMigrationInterface;
 
 /**
- * Sorts by target version, then by creation date, then by class name.
+ * Sorts by target version, then by creation date, then by version, which is the class name or the service id.
  *
  * Classes that do not tell their place come after those that do. Records of classes that no longer exist come before
  * everything else: Doctrine takes the last record for the current version, which must be one that can be found.
  */
 final class IbexaMigrationComparator implements Comparator
 {
+    private const int GONE = 0;
+    private const int WITH_PLACE = 1;
+    private const int WITHOUT_PLACE = 2;
+
+    /**
+     * @param Comparator|null $classComparator decides between two classes that do not tell their place
+     * @param array<string, class-string> $classes classes of the migrations by version, where the version is not the class
+     */
+    public function __construct(
+        private readonly ?Comparator $classComparator = null,
+        private readonly array $classes = [],
+    ) {
+    }
+
     public function compare(Version $a, Version $b): int
     {
         $first = (string)$a;
         $second = (string)$b;
 
-        return $this->getGroup($first) <=> $this->getGroup($second)
-            ?: $this->comparePlaces($first, $second)
-            ?: strcmp($first, $second);
+        $firstClass = $this->classes[$first] ?? $first;
+        $secondClass = $this->classes[$second] ?? $second;
+
+        $group = $this->getGroup($firstClass);
+        $order = $group <=> $this->getGroup($secondClass) ?: $this->comparePlaces($firstClass, $secondClass);
+        if ($order === 0 && $group === self::WITHOUT_PLACE && $this->classComparator !== null) {
+            $order = $this->classComparator->compare($a, $b);
+        }
+
+        return $order ?: strcmp($first, $second);
     }
 
     private function getGroup(string $class): int
     {
         if (!class_exists($class)) {
-            return 0;
+            return self::GONE;
         }
 
-        return is_subclass_of($class, IbexaMigrationInterface::class) ? 1 : 2;
+        return is_subclass_of($class, IbexaMigrationInterface::class) ? self::WITH_PLACE : self::WITHOUT_PLACE;
     }
 
     private function comparePlaces(string $first, string $second): int

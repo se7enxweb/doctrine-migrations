@@ -151,14 +151,64 @@ final class CommandTest extends IntegrationTestCase
     {
         $this->useSite([CreateOrders::class, FailInTheMiddle::class]);
 
-        [$exitCode] = $this->platform('migrate');
+        [$exitCode, $output] = $this->platform('migrate');
 
         self::assertNotSame(0, $exitCode);
         self::assertRecorded([CreateOrders::class], RecordStorage::TABLE_NAME, $this);
         if ($this->getConnection()->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
             self::assertContains('test_partial', $this->getTables());
+            self::assertStringContainsString('on one server only', $output);
         } else {
             self::assertNotContains('test_partial', $this->getTables());
+            self::assertStringNotContainsString('on one server only', $output);
         }
+    }
+
+    public function testAllOrNothingOfTheProjectCounts(): void
+    {
+        $this->useSite([CreateOrders::class, FailInTheMiddle::class], projectConfig: ['all_or_nothing' => true]);
+
+        [$exitCode, $output] = $this->platform('migrate');
+
+        self::assertNotSame(0, $exitCode);
+        self::assertRecorded([], RecordStorage::TABLE_NAME, $this);
+        self::assertSame([RecordStorage::TABLE_NAME], $this->getTables());
+        if ($this->getConnection()->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+            // Doctrine refuses what these databases cannot do, before anything has run.
+            self::assertStringContainsString('all-or-nothing', $output);
+        }
+
+        // The option wins over the setting.
+        $this->platform('migrate', ['--no-all-or-nothing' => true]);
+        self::assertRecorded([CreateOrders::class], RecordStorage::TABLE_NAME, $this);
+    }
+
+    public function testTheAllOrNothingOptionCounts(): void
+    {
+        $this->useSite([CreateOrders::class, FailInTheMiddle::class]);
+
+        self::assertNotSame(0, $this->platform('migrate', ['--all-or-nothing' => null])[0]);
+        self::assertRecorded([], RecordStorage::TABLE_NAME, $this);
+    }
+
+    /**
+     * The kernel of the test site is a compiler pass. Symfony runs it after those of all bundles.
+     */
+    public function testACompilerPassOfTheSiteCanAddTheTag(): void
+    {
+        foreach ([false, true] as $enabled) {
+            $this->useSite(
+                projectConfig: ['enable_service_migrations' => $enabled, 'migrations_paths' => []],
+                tagLate: true,
+            );
+
+            self::assertStringContainsString('4 migrations are available', $this->platform('up-to-date')[1]);
+            [, $output] = $this->console('doctrine:migrations:up-to-date');
+            self::assertStringNotContainsString('available to execute', $output);
+        }
+
+        [$exitCode, $output] = $this->platform('migrate');
+        self::assertSame(0, $exitCode, $output);
+        self::assertRecorded(self::MIGRATIONS, RecordStorage::TABLE_NAME, $this);
     }
 }

@@ -14,6 +14,7 @@ use Ibexa\Bundle\DoctrineMigrations\IbexaDoctrineMigrationsBundle;
 use Ibexa\Contracts\DoctrineMigrations\Migrations\IbexaMigrationTag;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Component\Config\Loader\LoaderInterface;
+use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\HttpKernel\Bundle\BundleInterface;
 use Symfony\Component\HttpKernel\Kernel;
@@ -21,14 +22,15 @@ use Symfony\Component\HttpKernel\Kernel;
 /**
  * A small site. Its cache directory follows its settings, so differing sites do not share a container.
  */
-final class TestKernel extends Kernel
+final class TestKernel extends Kernel implements CompilerPassInterface
 {
     /**
-     * @param list<class-string> $migrations classes to tag as platform migrations
+     * @param array<class-string> $migrations classes to tag as platform migrations, with the service id as key if it differs
      * @param array<string, mixed> $projectConfig "doctrine_migrations" settings on top of the project directory
      * @param array<string, mixed>|null $tableOptions
      * @param list<class-string<BundleInterface>> $siteBundles
      * @param array<string, mixed> $connection further connection settings
+     * @param bool $tagLate whether a compiler pass of the site sets the tag
      */
     public function __construct(
         private readonly array $migrations,
@@ -42,6 +44,7 @@ final class TestKernel extends Kernel
             IbexaDoctrineMigrationsBundle::class,
         ],
         private readonly array $connection = [],
+        private readonly bool $tagLate = false,
     ) {
         parent::__construct('test', true);
     }
@@ -72,14 +75,23 @@ final class TestKernel extends Kernel
                 $container->setParameter('ibexa.schema.default_table_options', $this->tableOptions);
             }
 
-            foreach ($this->migrations as $migration) {
-                $container
-                    ->register($migration, $migration)
+            foreach ($this->migrations as $id => $migration) {
+                $definition = $container
+                    ->register(is_string($id) ? $id : $migration, $migration)
                     ->setAutowired(true)
-                    ->setAutoconfigured(true)
-                    ->addTag(IbexaMigrationTag::TAG);
+                    ->setAutoconfigured(true);
+                if (!$this->tagLate) {
+                    $definition->addTag(IbexaMigrationTag::TAG);
+                }
             }
         });
+    }
+
+    public function process(ContainerBuilder $container): void
+    {
+        foreach ($this->tagLate ? $this->migrations : [] as $id => $migration) {
+            $container->getDefinition(is_string($id) ? $id : $migration)->addTag(IbexaMigrationTag::TAG);
+        }
     }
 
     public function getProjectDir(): string
@@ -111,6 +123,7 @@ final class TestKernel extends Kernel
             $this->tableOptions,
             $this->siteBundles,
             $this->connection,
+            $this->tagLate,
         ]));
     }
 }

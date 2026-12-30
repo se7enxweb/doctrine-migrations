@@ -14,6 +14,7 @@ use Doctrine\Migrations\Configuration\Connection\ExistingConnection;
 use Doctrine\Migrations\Configuration\Migration\ExistingConfiguration;
 use Doctrine\Migrations\DependencyFactory;
 use Doctrine\Migrations\Generator\DiffGenerator;
+use Doctrine\Migrations\Generator\FileBuilder;
 use Doctrine\Migrations\Generator\Generator;
 use Doctrine\Migrations\InlineParameterFormatter;
 use Doctrine\Migrations\Metadata\Storage\MetadataStorage;
@@ -28,6 +29,7 @@ use Doctrine\Migrations\Version\DbalExecutor;
 use Doctrine\Migrations\Version\Executor;
 use Ibexa\Bundle\DoctrineMigrations\Comparator\IbexaMigrationComparator;
 use Ibexa\Bundle\DoctrineMigrations\Generator\PlatformMigrationGenerator;
+use Ibexa\Bundle\DoctrineMigrations\Generator\SqlFileBuilder;
 use Ibexa\Bundle\DoctrineMigrations\Generator\VersionTablesDiffGenerator;
 use Ibexa\Contracts\DoctrineMigrations\Migrations\MigrationRunContext;
 use Psr\Log\LoggerInterface;
@@ -35,18 +37,23 @@ use Psr\Log\LoggerInterface;
 /**
  * Builds a Doctrine Migrations setup of its own for platform migrations.
  *
- * It only reads the project's configuration: where to write new classes, and where older releases recorded.
+ * It only reads the project's configuration: where to write new classes, how to use transactions, and where older
+ * releases recorded.
  */
 final class DependencyFactoryBuilder
 {
     private const string TEMPLATE = __DIR__ . '/../Resources/templates/migration.php.tpl';
 
+    /**
+     * @param array<string, class-string> $classes classes of the migrations by service id
+     */
     public function __construct(
         private readonly Connection $connection,
         private readonly Configuration $projectConfiguration,
         private readonly MigrationsRepository $repository,
         private readonly MigrationRunContext $runContext,
         private readonly ?LoggerInterface $logger = null,
+        private readonly array $classes = [],
     ) {
     }
 
@@ -62,7 +69,7 @@ final class DependencyFactoryBuilder
         );
 
         $definitions = [
-            Comparator::class => static fn (): Comparator => new IbexaMigrationComparator(),
+            Comparator::class => fn (): Comparator => new IbexaMigrationComparator(null, $this->classes),
             MigrationsRepository::class => fn (): MigrationsRepository => $this->repository,
             MetadataStorage::class => $this->createStorage(...),
             MigratorConfigurationFactory::class => static fn (DependencyFactory $factory): MigratorConfigurationFactory => new DryRunConfigurationFactory(
@@ -70,6 +77,7 @@ final class DependencyFactoryBuilder
                 $factory->getMetadataStorage(),
             ),
             Executor::class => $this->createExecutor(...),
+            FileBuilder::class => fn (): FileBuilder => new SqlFileBuilder($this->connection),
             Generator::class => static fn (DependencyFactory $factory): Generator => new PlatformMigrationGenerator($factory->getConfiguration()),
             DiffGenerator::class => $this->createDiffGenerator(...),
             SchemaDumper::class => $this->createSchemaDumper(...),
@@ -87,6 +95,8 @@ final class DependencyFactoryBuilder
         $configuration->setMetadataStorageConfiguration(RecordStorage::createTableConfiguration());
         $configuration->setCustomTemplate(self::TEMPLATE);
         $configuration->setCheckDatabasePlatform($this->projectConfiguration->isDatabasePlatformChecked());
+        $configuration->setAllOrNothing($this->projectConfiguration->isAllOrNothing());
+        $configuration->setTransactional($this->projectConfiguration->isTransactional());
 
         foreach ($this->projectConfiguration->getMigrationDirectories() as $namespace => $directory) {
             $configuration->addMigrationsDirectory($namespace, $directory);
@@ -147,6 +157,7 @@ final class DependencyFactoryBuilder
             ),
             $schemaDiffProvider,
             $this->runContext,
+            $factory->getLogger(),
         );
     }
 

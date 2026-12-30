@@ -55,6 +55,17 @@ final class GenerateTest extends IntegrationTestCase
         self::assertMatchesRegularExpression('/Version\d+ \| migrated/', $this->platform('versions')[1]);
     }
 
+    public function testTheProjectDecidesAboutTransactionsOfNewClasses(): void
+    {
+        self::assertSame(0, $this->platform('generate')[0]);
+        self::assertStringNotContainsString('isTransactional', (string)file_get_contents($this->getOnlyFile()));
+
+        $this->setUp();
+        $this->useSite([], $this->directory, projectConfig: ['transactional' => false]);
+        self::assertSame(0, $this->platform('generate')[0]);
+        self::assertStringContainsString('isTransactional', (string)file_get_contents($this->getOnlyFile()));
+    }
+
     public function testTheProjectKeepsItsOwnTemplate(): void
     {
         self::assertSame(0, $this->console('doctrine:migrations:generate')[0]);
