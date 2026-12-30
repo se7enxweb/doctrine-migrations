@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Ibexa\Tests\DoctrineMigrations\Integration;
 
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Ibexa\Bundle\DoctrineMigrations\Migrations\RecordStorage;
 use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\AdjustNothing;
 use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\CreateAddresses;
@@ -235,5 +236,22 @@ final class UpdatedSiteTest extends IntegrationTestCase
         self::assertArrayHasKey(CreateAddresses::class, $records);
         self::assertArrayHasKey(AdjustNothing::class, $records);
         self::assertSame([self::PROJECT_MIGRATION => self::PROJECT_RECORD], $this->getRecords($projectTable));
+    }
+
+    /**
+     * Oracle returns names in capitals.
+     */
+    public function testNamesInCapitalsAreFound(): void
+    {
+        $columns = ['VERSION', 'EXECUTED_AT', 'EXECUTION_TIME'];
+        if (!$this->getConnection()->getDatabasePlatform() instanceof SQLitePlatform) {
+            self::markTestSkipped('Only SQLite keeps capitals and finds the table by any spelling, like Oracle.');
+        }
+        $this->createRecordTable(strtoupper(self::PROJECT_TABLE), self::OLD_RECORDS, $columns);
+
+        self::assertStringContainsString('2 migrations are available to execute', $this->platform('up-to-date')[1]);
+        self::assertSame(0, $this->platform('migrate')[0]);
+        self::assertRecorded(self::MIGRATIONS, RecordStorage::TABLE_NAME, $this);
+        self::assertRecorded([self::PROJECT_MIGRATION], self::PROJECT_TABLE, $this);
     }
 }

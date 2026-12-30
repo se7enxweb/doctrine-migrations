@@ -17,6 +17,8 @@ enum SqlPlatform: string
     case MARIADB = 'mariadb';
     case POSTGRESQL = 'postgresql';
     case SQLITE = 'sqlite';
+    case ORACLE = 'oracle';
+    case SQLSERVER = 'sqlserver';
 
     /**
      * @return list<self>

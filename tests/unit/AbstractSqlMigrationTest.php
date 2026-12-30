@@ -10,12 +10,15 @@ namespace Ibexa\Tests\DoctrineMigrations\Unit;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
+use Doctrine\DBAL\Platforms\DB2Platform;
 use Doctrine\DBAL\Platforms\MariaDB1010Platform;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\DBAL\Platforms\MySQL84Platform;
 use Doctrine\DBAL\Platforms\MySQLPlatform;
+use Doctrine\DBAL\Platforms\OraclePlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\Migrations\Exception\AbortMigration;
 use Ibexa\Contracts\DoctrineMigrations\Migrations\MigrationRunContext;
 use Ibexa\Contracts\DoctrineMigrations\Migrations\SqlPlatform;
@@ -32,11 +35,11 @@ final class AbstractSqlMigrationTest extends TestCase
     private const string FILE_OPTIONS = 'DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_520_ci`';
 
     #[DataProvider('providePlatforms')]
-    public function testExactlyOnePlatformMatches(AbstractPlatform $platform, SqlPlatform $expected, bool $transactional): void
+    public function testAtMostOnePlatformMatches(AbstractPlatform $platform, ?SqlPlatform $expected, bool $transactional): void
     {
         $migration = $this->createMigration($platform);
 
-        self::assertSame([$expected->value], array_keys(array_filter($migration->getPlatformChecks())));
+        self::assertSame($expected === null ? [] : [$expected->value], array_keys(array_filter($migration->getPlatformChecks())));
         self::assertSame($transactional, $migration->isTransactional());
         foreach (SqlPlatform::all() as $case) {
             self::assertSame($case === $expected, $migration->is($case));
@@ -44,7 +47,7 @@ final class AbstractSqlMigrationTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{AbstractPlatform, SqlPlatform, bool}>
+     * @return iterable<string, array{AbstractPlatform, SqlPlatform|null, bool}>
      */
     public static function providePlatforms(): iterable
     {
@@ -54,6 +57,11 @@ final class AbstractSqlMigrationTest extends TestCase
         yield 'MariaDB 10.10' => [new MariaDB1010Platform(), SqlPlatform::MARIADB, false];
         yield 'PostgreSQL' => [new PostgreSQLPlatform(), SqlPlatform::POSTGRESQL, true];
         yield 'SQLite' => [new SQLitePlatform(), SqlPlatform::SQLITE, true];
+        yield 'Oracle' => [new OraclePlatform(), SqlPlatform::ORACLE, false];
+        yield 'extended Oracle' => [new class () extends OraclePlatform {}, SqlPlatform::ORACLE, false];
+        yield 'SQL Server' => [new SQLServerPlatform(), SqlPlatform::SQLSERVER, true];
+        yield 'extended SQL Server' => [new class () extends SQLServerPlatform {}, SqlPlatform::SQLSERVER, true];
+        yield 'unknown' => [new DB2Platform(), null, true];
     }
 
     public function testUnsupportedPlatformsAbortWithTheSupportedOnes(): void
@@ -64,6 +72,49 @@ final class AbstractSqlMigrationTest extends TestCase
         $this->expectException(AbortMigration::class);
         $this->expectExceptionMessage('mysql, mariadb');
         $migration->supports(SqlPlatform::MYSQL, SqlPlatform::MARIADB);
+    }
+
+    public function testAllHasSixPlatforms(): void
+    {
+        self::assertSame(
+            ['mysql', 'mariadb', 'postgresql', 'sqlite', 'oracle', 'sqlserver'],
+            array_map(static fn (SqlPlatform $platform): string => $platform->value, SqlPlatform::all()),
+        );
+    }
+
+    /**
+     * @param list<SqlPlatform> $supported
+     */
+    #[DataProvider('provideSupportedPlatforms')]
+    public function testOracleAndSqlServerMustBeNamed(array $supported, bool $onOracle, bool $onSqlServer): void
+    {
+        $platforms = [
+            [new OraclePlatform(), $onOracle],
+            [new SQLServerPlatform(), $onSqlServer],
+            [new DB2Platform(), false],
+        ];
+        foreach ($platforms as [$platform, $accepted]) {
+            try {
+                $this->createMigration($platform)->supports(...$supported);
+                self::assertTrue($accepted, $platform::class);
+            } catch (AbortMigration $e) {
+                self::assertFalse($accepted, $platform::class);
+                self::assertStringContainsString($supported[0]->value, $e->getMessage());
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{list<SqlPlatform>, bool, bool}>
+     */
+    public static function provideSupportedPlatforms(): iterable
+    {
+        $older = [SqlPlatform::MYSQL, SqlPlatform::MARIADB, SqlPlatform::POSTGRESQL, SqlPlatform::SQLITE];
+
+        yield 'the four older ones' => [$older, false, false];
+        yield 'Oracle' => [[SqlPlatform::ORACLE], true, false];
+        yield 'SQL Server' => [[SqlPlatform::SQLSERVER], false, true];
+        yield 'all' => [SqlPlatform::all(), true, true];
     }
 
     public function testOnlyWholeLinesSeparateStatements(): void
@@ -109,7 +160,7 @@ final class AbstractSqlMigrationTest extends TestCase
         foreach ([new MySQLPlatform(), new MariaDBPlatform()] as $platform) {
             self::assertSame(self::TABLE . $expected . ';', $this->createMigration($platform, $context)->read($file));
         }
-        foreach ([new PostgreSQLPlatform(), new SQLitePlatform()] as $platform) {
+        foreach ([new PostgreSQLPlatform(), new SQLitePlatform(), new OraclePlatform(), new SQLServerPlatform()] as $platform) {
             self::assertSame(
                 self::TABLE . self::FILE_OPTIONS . ';',
                 $this->createMigration($platform, $context)->read($file),
