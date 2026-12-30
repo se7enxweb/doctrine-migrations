@@ -12,8 +12,10 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\DBAL\Platforms\MySQLPlatform;
+use Doctrine\DBAL\Platforms\OraclePlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SqlitePlatform;
+use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\Exception\AbortMigration;
 use Doctrine\Migrations\Exception\SkipMigration;
@@ -34,6 +36,8 @@ final class AbstractSqlMigrationTest extends TestCase
         self::assertFalse($migration->isMariaDBPublic());
         self::assertFalse($migration->isPostgreSQLPublic());
         self::assertFalse($migration->isSqlitePublic());
+        self::assertFalse($migration->isOraclePublic());
+        self::assertFalse($migration->isSqlServerPublic());
     }
 
     public function testIsMariaDBIsTrueOnlyForMariadbPlatform(): void
@@ -44,6 +48,8 @@ final class AbstractSqlMigrationTest extends TestCase
         self::assertFalse($migration->isMySQLPublic());
         self::assertFalse($migration->isPostgreSQLPublic());
         self::assertFalse($migration->isSqlitePublic());
+        self::assertFalse($migration->isOraclePublic());
+        self::assertFalse($migration->isSqlServerPublic());
     }
 
     public function testIsPostgreSQLIsTrueOnlyForPostgresqlPlatform(): void
@@ -54,6 +60,8 @@ final class AbstractSqlMigrationTest extends TestCase
         self::assertFalse($migration->isMySQLPublic());
         self::assertFalse($migration->isMariaDBPublic());
         self::assertFalse($migration->isSqlitePublic());
+        self::assertFalse($migration->isOraclePublic());
+        self::assertFalse($migration->isSqlServerPublic());
     }
 
     public function testIsSqliteIsTrueOnlyForSqlitePlatform(): void
@@ -64,6 +72,34 @@ final class AbstractSqlMigrationTest extends TestCase
         self::assertFalse($migration->isMySQLPublic());
         self::assertFalse($migration->isMariaDBPublic());
         self::assertFalse($migration->isPostgreSQLPublic());
+        self::assertFalse($migration->isOraclePublic());
+        self::assertFalse($migration->isSqlServerPublic());
+    }
+
+    public function testIsOracleIsTrueOnlyForOraclePlatform(): void
+    {
+        $migration = $this->buildMigration($this->createMock(OraclePlatform::class));
+
+        self::assertTrue($migration->isOraclePublic());
+        $this->assertIsNoFormerPlatform($migration);
+        self::assertFalse($migration->isSqlServerPublic());
+    }
+
+    public function testIsSqlServerIsTrueOnlyForSqlServerPlatform(): void
+    {
+        $migration = $this->buildMigration($this->createMock(SQLServerPlatform::class));
+
+        self::assertTrue($migration->isSqlServerPublic());
+        $this->assertIsNoFormerPlatform($migration);
+        self::assertFalse($migration->isOraclePublic());
+    }
+
+    private function assertIsNoFormerPlatform(ConcreteAbstractSqlMigration $migration): void
+    {
+        self::assertFalse($migration->isMySQLPublic());
+        self::assertFalse($migration->isMariaDBPublic());
+        self::assertFalse($migration->isPostgreSQLPublic());
+        self::assertFalse($migration->isSqlitePublic());
     }
 
     public function testIsPlatformReturnsFalseForUnsupportedPlatform(): void
@@ -74,13 +110,15 @@ final class AbstractSqlMigrationTest extends TestCase
         self::assertFalse($migration->isPlatformPublic(SqlPlatform::MARIADB));
         self::assertFalse($migration->isPlatformPublic(SqlPlatform::POSTGRESQL));
         self::assertFalse($migration->isPlatformPublic(SqlPlatform::SQLITE));
+        self::assertFalse($migration->isPlatformPublic(SqlPlatform::ORACLE));
+        self::assertFalse($migration->isPlatformPublic(SqlPlatform::SQLSERVER));
     }
 
     /**
      * @param class-string<AbstractPlatform> $platformClass
      */
     #[DataProvider('provideTransactionalByPlatform')]
-    public function testIsTransactionalExceptOnMysqlAndMariadb(
+    public function testIsTransactionalExceptWhereDdlCommits(
         string $platformClass,
         bool $expectedTransactional
     ): void {
@@ -98,6 +136,8 @@ final class AbstractSqlMigrationTest extends TestCase
         yield 'MariaDB' => [self::getMariadbPlatformClass(), false];
         yield 'PostgreSQL' => [self::getPostgresqlPlatformClass(), true];
         yield 'SQLite' => [self::getSqlitePlatformClass(), true];
+        yield 'Oracle' => [OraclePlatform::class, false];
+        yield 'SQL Server' => [SQLServerPlatform::class, true];
     }
 
     public function testPostUpSkipsAMigrationWithoutSqlInADryRun(): void
