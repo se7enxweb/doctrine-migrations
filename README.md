@@ -59,23 +59,26 @@ migration that is recorded as finished does not run again.
 
 ### Run the statements by hand
 
-If somebody else changes the database for you, hand over a file. It contains the statements of the migrations and nothing
-else, so it also runs on a new database:
+Install a new, empty site with `migrate`. If somebody else runs the statements on your database, hand over one file for each
+migration:
 
 ```bash
-php bin/console ibexa:doctrine:migrations:migrate --dry-run --write-sql=migrations.sql
+php bin/console ibexa:doctrine:migrations:migrate next --dry-run --write-sql=migration.sql
 ```
 
-After the file has run, record every migration that it names in a line `-- Version <class>`. This also creates the record
+Run the file, and then record the migration that it names in the line `-- Version <class>`. This also creates the record
 table if it is missing:
 
 ```bash
 php bin/console ibexa:doctrine:migrations:version --add '<class>'
-php bin/console ibexa:doctrine:migrations:up-to-date
 ```
 
-Migrations that depend on the ones in the file may still be waiting, because a dry run cannot see their work. The file
-lists them at its top. Run `migrate` for them, or write a further file.
+If the file names no version, the migration has no statements for this database. Run it with
+`ibexa:doctrine:migrations:migrate next` instead. Repeat these steps until `ibexa:doctrine:migrations:up-to-date` reports
+that nothing is waiting.
+
+Without `next`, one file holds the statements of all waiting migrations. Every migration sees the database as it is while the
+file is written, so one that depends on the result of an earlier migration may be missing from it.
 
 ### Several servers on one database
 

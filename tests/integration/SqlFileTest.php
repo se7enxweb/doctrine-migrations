@@ -37,6 +37,8 @@ final class SqlFileTest extends IntegrationTestCase
         self::assertStringNotContainsString('-- Version ' . AdjustNothing::class, $sql);
         self::assertStringContainsString('nothing to do: ' . AdjustNothing::class, $sql);
 
+        self::assertStringContainsString('"migrate next"', $sql);
+
         $this->runByHand($sql);
         self::assertSame(self::TABLES, $this->getTables());
         $rows = $this->getNotes();
@@ -56,6 +58,36 @@ final class SqlFileTest extends IntegrationTestCase
         self::assertSame($rows, $this->getNotes());
         self::assertSame(CreateNotes::TEXT, $rows[0][1]);
         self::assertSame(['3', '7', '8', CreateNotes::DATA], $rows[2]);
+    }
+
+    /**
+     * The procedure of the README for a database that somebody else changes.
+     */
+    public function testOneMigrationAtATimeDoesAllTheWork(): void
+    {
+        $this->useSite([CreateOrders::class, CreateNotes::class, AdjustNothing::class]);
+        $files = 0;
+        for ($step = 0; $step < 3; ++$step) {
+            self::assertSame(1, $this->platform('up-to-date')[0]);
+            $file = sys_get_temp_dir() . '/' . uniqid('platform-migrations-') . '.sql';
+            [$exitCode, $output] = $this->platform('migrate', ['version' => 'next', '--dry-run' => true, '--write-sql' => $file]);
+            self::assertSame(0, $exitCode, $output);
+
+            $sql = is_file($file) ? (string)file_get_contents($file) : '';
+            self::assertStringNotContainsString('several migrations', $sql);
+            if (preg_match('/^-- Version (\S+)$/m', $sql, $match) === 1) {
+                $this->runByHand($sql);
+                self::assertSame(0, $this->platform('version', ['version' => $match[1], '--add' => true])[0]);
+                ++$files;
+            } else {
+                self::assertSame(0, $this->platform('migrate', ['version' => 'next'])[0]);
+            }
+        }
+
+        self::assertSame(2, $files);
+        self::assertSame(0, $this->platform('up-to-date')[0]);
+        self::assertSame(self::TABLES, $this->getTables());
+        self::assertCount(3, $this->getNotes());
     }
 
     public function testNoFileIsWrittenWhenTheValuesDoNotMatch(): void
