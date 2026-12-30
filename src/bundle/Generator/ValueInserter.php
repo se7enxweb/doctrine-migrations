@@ -8,10 +8,13 @@ declare(strict_types=1);
 
 namespace Ibexa\Bundle\DoctrineMigrations\Generator;
 
+use Closure;
 use Doctrine\DBAL\SQL\Parser\Visitor;
 
 /**
  * Collects the parts of a statement and puts the values in place of the placeholders.
+ *
+ * Like Doctrine, it ignores a named value that the statement never uses.
  */
 final class ValueInserter implements Visitor
 {
@@ -19,20 +22,18 @@ final class ValueInserter implements Visitor
 
     private int $position = 0;
 
-    /**
-     * @var array<int|string, true>
-     */
-    private array $used = [];
-
     private bool $isValueMissing = false;
 
     private bool $isOperatorOpen = false;
 
     /**
-     * @param array<int|string, string> $values as SQL, by position from 0 on or by name with the colon
+     * @param array<int|string, array{mixed, mixed}> $values value and type, by position from 0 on or by name with the colon
+     * @param Closure(mixed, mixed): string $toLiteral writes a value of a type as SQL
      */
-    public function __construct(private readonly array $values)
-    {
+    public function __construct(
+        private readonly array $values,
+        private readonly Closure $toLiteral,
+    ) {
     }
 
     public function acceptPositionalParameter(string $sql): void
@@ -59,11 +60,13 @@ final class ValueInserter implements Visitor
     }
 
     /**
-     * Returns null if a placeholder has no value or a value has no placeholder.
+     * Returns null if a placeholder has no value or a value by position has no placeholder.
      */
     public function getSql(): ?string
     {
-        return $this->isValueMissing || count($this->used) !== count($this->values) ? null : $this->sql;
+        $positions = count(array_filter(array_keys($this->values), 'is_int'));
+
+        return $this->isValueMissing || $this->position < $positions ? null : $this->sql;
     }
 
     private function insert(int|string $placeholder): void
@@ -74,7 +77,7 @@ final class ValueInserter implements Visitor
             return;
         }
 
-        $this->used[$placeholder] = true;
-        $this->sql .= $this->values[$placeholder];
+        [$value, $type] = $this->values[$placeholder];
+        $this->sql .= ($this->toLiteral)($value, $type);
     }
 }

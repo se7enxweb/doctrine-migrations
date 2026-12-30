@@ -54,6 +54,7 @@ final class SqlFileTest extends IntegrationTestCase
         self::assertSame(0, $this->platform('migrate')[0]);
         self::assertSame($rows, $this->getNotes());
         self::assertSame(CreateNotes::TEXT, $rows[0][1]);
+        self::assertSame(['3', '7', '8', CreateNotes::DATA], $rows[2]);
     }
 
     public function testNoFileIsWrittenWhenTheValuesDoNotMatch(): void
@@ -81,11 +82,13 @@ final class SqlFileTest extends IntegrationTestCase
      */
     private function getNotes(): array
     {
-        $rows = $this->getConnection()->fetchAllNumeric('SELECT id, text, amount FROM test_note ORDER BY id');
+        $rows = $this->getConnection()->fetchAllNumeric('SELECT id, text, amount, data FROM test_note ORDER BY id');
 
         return array_map(
             static fn (array $row): array => array_map(
-                static fn ($value): ?string => is_scalar($value) ? (string)$value : null,
+                static fn ($value): ?string => is_resource($value)
+                    ? (string)stream_get_contents($value)
+                    : (is_scalar($value) ? (string)$value : null),
                 $row,
             ),
             $rows,

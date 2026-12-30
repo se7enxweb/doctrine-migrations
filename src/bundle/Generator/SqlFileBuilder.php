@@ -10,12 +10,18 @@ namespace Ibexa\Bundle\DoctrineMigrations\Generator;
 
 use DateTimeImmutable;
 use DateTimeInterface;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\OraclePlatform;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\DBAL\Types\Type;
 use Doctrine\Migrations\Generator\FileBuilder;
 use Doctrine\Migrations\Query\Query;
 use InvalidArgumentException;
+use Stringable;
 
 /**
  * Builds the file of "--write-sql" so that it can be run by hand: values stand in the statements, and nothing but
@@ -80,11 +86,11 @@ final class SqlFileBuilder implements FileBuilder
         $position = 0;
         foreach ($query->getParameters() as $key => $value) {
             $placeholder = is_int($key) ? $position++ : ':' . ltrim($key, ':');
-            $values[$placeholder] = $this->toLiteral($value, $types[$key] ?? null);
+            $values[$placeholder] = [$value, $types[$key] ?? null];
         }
 
         // Finds the placeholders by the rules that count when Doctrine runs the statement.
-        $inserter = new ValueInserter($values);
+        $inserter = new ValueInserter($values, $this->toLiteral(...));
         $this->connection->getDatabasePlatform()->createSQLParser()->parse($sql, $inserter);
 
         $result = $inserter->getSql();
@@ -100,34 +106,74 @@ final class SqlFileBuilder implements FileBuilder
         return $result;
     }
 
+    /**
+     * Writes a value so that the database gets the same as from Doctrine, which sends every value without a type as a text.
+     */
     private function toLiteral(mixed $value, mixed $type): string
     {
-        if (is_array($value) && !is_string($type) && !$type instanceof Type) {
-            return $value === [] ? 'NULL' : implode(', ', array_map(fn (mixed $item): string => $this->toLiteral($item, null), $value));
+        if (is_array($value) && $type instanceof ArrayParameterType) {
+            $elementType = ArrayParameterType::toElementParameterType($type);
+
+            return $value === [] ? 'NULL' : implode(', ', array_map(
+                fn (mixed $item): string => $this->toLiteral($item, $elementType),
+                $value,
+            ));
         }
 
+        $platform = $this->connection->getDatabasePlatform();
         if (is_string($type)) {
             $type = Type::getType($type);
         }
         if ($type instanceof Type) {
-            $value = $type->convertToDatabaseValue($value, $this->connection->getDatabasePlatform());
+            $value = $type->convertToDatabaseValue($value, $platform);
+            $type = $type->getBindingType();
         }
-        if (is_bool($value)) {
-            // A word on PostgreSQL, a number elsewhere.
-            $boolean = $this->connection->getDatabasePlatform()->convertBooleans($value);
-
-            return is_string($boolean) ? $boolean : (string)(int)$value;
+        if (is_resource($value)) {
+            $value = stream_get_contents($value);
         }
-        if ($value === null) {
+        if ($value === null || $type === ParameterType::NULL) {
             return 'NULL';
         }
-        if (is_int($value) || is_float($value)) {
-            return (string)$value;
-        }
-        if (!is_string($value)) {
+        if (!is_scalar($value) && !$value instanceof Stringable) {
             throw new InvalidArgumentException('A value of this type cannot be written into an SQL file.');
         }
 
-        return $this->connection->quote($value);
+        $text = (string)$value;
+
+        return match ($type) {
+            ParameterType::BINARY, ParameterType::LARGE_OBJECT => $this->toBinaryLiteral($text),
+            // A word on PostgreSQL, a number elsewhere.
+            ParameterType::BOOLEAN => $platform instanceof PostgreSQLPlatform ? ($value ? 'true' : 'false') : ($value ? '1' : '0'),
+            // PostgreSQL derives the type of a quoted number from its place, as it does for a value sent by Doctrine.
+            ParameterType::INTEGER => $platform instanceof PostgreSQLPlatform ? $this->quote($text) : (string)(int)$text,
+            default => $this->quote($text),
+        };
+    }
+
+    private function quote(string $text): string
+    {
+        $platform = $this->connection->getDatabasePlatform();
+        if ($platform instanceof SQLitePlatform && strpos($text, "\0") !== false) {
+            // A quoted text would end at the null character.
+            return sprintf("CAST(X'%s' AS TEXT)", bin2hex($text));
+        }
+        if ($platform instanceof SQLServerPlatform) {
+            return 'N' . $this->connection->quote($text);
+        }
+
+        return $this->connection->quote($text);
+    }
+
+    private function toBinaryLiteral(string $bytes): string
+    {
+        $platform = $this->connection->getDatabasePlatform();
+        $hex = bin2hex($bytes);
+
+        return match (true) {
+            $platform instanceof PostgreSQLPlatform => sprintf("'\\x%s'::bytea", $hex),
+            $platform instanceof OraclePlatform => sprintf("HEXTORAW('%s')", $hex),
+            $platform instanceof SQLServerPlatform => '0x' . $hex,
+            default => sprintf("X'%s'", $hex),
+        };
     }
 }
