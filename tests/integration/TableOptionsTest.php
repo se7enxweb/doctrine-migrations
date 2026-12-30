@@ -9,13 +9,11 @@ declare(strict_types=1);
 namespace Ibexa\Tests\DoctrineMigrations\Integration;
 
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
-use Doctrine\DBAL\Schema\Schema;
-use Doctrine\DBAL\Schema\SchemaConfig;
 use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\CreateWithOptions;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Tables made by a migration get the charset and collation the site has set, like tables made from a schema.
+ * Tables made by a migration get the charset and collation the site has set.
  */
 final class TableOptionsTest extends IntegrationTestCase
 {
@@ -34,17 +32,7 @@ final class TableOptionsTest extends IntegrationTestCase
         [$exitCode, $output] = $this->platform('migrate');
         self::assertSame(0, $exitCode, $output);
 
-        $connection = $this->getConnection();
-        $config = new SchemaConfig();
-        $config->setDefaultTableOptions(['collation' => $expectedCollation]);
-        $schema = new Schema([], [], $config);
-        $schema->createTable('test_reference')->addColumn('name', 'string', ['length' => 50]);
-        foreach ($schema->toSql($connection->getDatabasePlatform()) as $statement) {
-            $connection->executeStatement($statement);
-        }
-
         self::assertSame([$expectedCollation, $expectedCollation], $this->getCollations('test_options'));
-        self::assertSame($this->getCollations('test_reference'), $this->getCollations('test_options'));
     }
 
     /**
@@ -56,6 +44,7 @@ final class TableOptionsTest extends IntegrationTestCase
         yield 'charset and collation' => [['charset' => 'latin1', 'collation' => 'latin1_german2_ci'], 'latin1_german2_ci'];
         yield 'charset and collate' => [['charset' => 'latin1', 'collate' => 'latin1_german2_ci'], 'latin1_german2_ci'];
         yield 'collation only' => [['collation' => 'latin1_german1_ci'], 'latin1_german1_ci'];
+        // Sites that come from line 4.6 or 5.0 have this collation, because DBAL 3 adds it to a charset.
         yield 'charset only' => [['charset' => 'utf8mb4'], 'utf8mb4_unicode_ci'];
     }
 

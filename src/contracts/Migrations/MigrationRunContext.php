@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace Ibexa\Contracts\DoctrineMigrations\Migrations;
 
+use InvalidArgumentException;
+
 /**
  * What a migration may know about the run it is part of.
  */
@@ -38,5 +40,39 @@ final class MigrationRunContext
     public function getTableOptions(): array
     {
         return $this->tableOptions;
+    }
+
+    /**
+     * The charset the site has set for new tables, or null.
+     *
+     * @throws InvalidArgumentException if the text is not a name
+     */
+    public function getTableCharset(): ?string
+    {
+        return $this->getName('charset');
+    }
+
+    /**
+     * The collation the site has set for new tables, or null. DBAL knows it by two keys.
+     *
+     * @throws InvalidArgumentException if the text is not a name
+     */
+    public function getTableCollation(): ?string
+    {
+        return $this->getName('collation') ?? $this->getName('collate');
+    }
+
+    private function getName(string $option): ?string
+    {
+        $value = $this->tableOptions[$option] ?? null;
+        if (!is_string($value) || $value === '') {
+            return null;
+        }
+
+        if (preg_match('/^\w+$/D', $value) !== 1) {
+            throw new InvalidArgumentException(sprintf('The table option "%s" is not a valid name.', $option));
+        }
+
+        return $value;
     }
 }

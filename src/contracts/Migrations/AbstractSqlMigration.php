@@ -36,7 +36,7 @@ abstract class AbstractSqlMigration extends AbstractMigration
     public function __construct(
         Connection $connection,
         LoggerInterface $logger,
-        private readonly MigrationRunContext $runContext = new MigrationRunContext(),
+        private readonly MigrationRunContext $migrationRunContext = new MigrationRunContext(),
     ) {
         parent::__construct($connection, $logger);
     }
@@ -81,7 +81,7 @@ abstract class AbstractSqlMigration extends AbstractMigration
 
     final protected function isDryRun(): bool
     {
-        return $this->runContext->isDryRun();
+        return $this->migrationRunContext->isDryRun();
     }
 
     /**
@@ -89,22 +89,16 @@ abstract class AbstractSqlMigration extends AbstractMigration
      */
     protected function abortIfUnsupportedPlatform(SqlPlatform ...$platforms): void
     {
-        foreach ($platforms as $platform) {
-            if ($this->isPlatform($platform)) {
-                return;
-            }
-        }
+        $current = array_filter($platforms, $this->isPlatform(...));
+        $names = array_map(static fn (SqlPlatform $platform): string => $platform->value, $platforms);
 
-        $this->abortIf(true, sprintf(
-            'This migration cannot run on the current database. Supported databases: %s.',
-            implode(', ', array_map(static fn (SqlPlatform $platform): string => $platform->value, $platforms)),
-        ));
+        $this->abortIf($current === [], 'The current database is none of these: ' . implode(', ', $names) . '.');
     }
 
     /**
      * Queues every statement of an SQL file, in the order of the file.
      *
-     * The default delimiter counts only when it fills a line; any other delimiter splits wherever it stands.
+     * The default delimiter counts only when it stands alone on a line; any other delimiter splits wherever it stands.
      */
     protected function addSqlFile(string $file, string $delimiter = self::DEFAULT_SQL_STATEMENT_DELIMITER): void
     {
@@ -114,7 +108,7 @@ abstract class AbstractSqlMigration extends AbstractMigration
 
         $sql = $this->readSqlFile($file);
         $statements = $delimiter === self::DEFAULT_SQL_STATEMENT_DELIMITER
-            ? preg_split('/^' . preg_quote($delimiter, '/') . '\r?$/m', $sql)
+            ? preg_split('/^\h*' . preg_quote($delimiter, '/') . '\h*\r?$/m', $sql)
             : explode($delimiter, $sql);
 
         foreach ($statements ?: [] as $statement) {
@@ -144,31 +138,13 @@ abstract class AbstractSqlMigration extends AbstractMigration
 
     private function buildTableOptions(): string
     {
-        $options = $this->runContext->getTableOptions();
-        $charset = $this->getNameOption($options, 'charset');
-        $collation = $this->getNameOption($options, 'collation') ?? $this->getNameOption($options, 'collate');
+        $charset = $this->migrationRunContext->getTableCharset();
+        $collation = $this->migrationRunContext->getTableCollation();
 
         if ($charset === null) {
             return $collation === null ? self::DEFAULT_TABLE_OPTIONS : sprintf('COLLATE `%s`', $collation);
         }
 
         return sprintf('DEFAULT CHARACTER SET %s COLLATE `%s`', $charset, $collation ?? $charset . '_unicode_ci');
-    }
-
-    /**
-     * @param array<string, mixed> $options
-     */
-    private function getNameOption(array $options, string $key): ?string
-    {
-        $value = $options[$key] ?? null;
-        if ($value === null || $value === '') {
-            return null;
-        }
-
-        if (!is_string($value) || preg_match('/^\w+$/D', $value) !== 1) {
-            throw new InvalidArgumentException(sprintf('The table option "%s" is not a valid name.', $key));
-        }
-
-        return $value;
     }
 }
