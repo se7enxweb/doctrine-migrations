@@ -10,34 +10,97 @@ namespace Ibexa\Tests\DoctrineMigrations\Unit;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
+use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\DBAL\Platforms\MySQLPlatform;
 use Doctrine\DBAL\Platforms\OraclePlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\Migrations\Query\Query;
 use Ibexa\Bundle\DoctrineMigrations\Generator\SqlFileBuilder;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class SqlFileBuilderTest extends TestCase
 {
-    public function testValuesReplacePlaceholdersOnly(): void
+    /**
+     * @param list<mixed>|array<string, mixed> $values
+     */
+    #[DataProvider('provideStatements')]
+    public function testValuesReplacePlaceholdersOnly(AbstractPlatform $platform, string $sql, array $values, string $expected): void
     {
-        $query = new Query(
-            "UPDATE a SET b = :b, c = ':b', d = 'it''s :b', e = :e::text WHERE f IN (:f) /* :b */",
-            ['b' => 5, 'e' => 'x :b', 'f' => [1, 2]],
-        );
-
-        self::assertStringContainsString(
-            "UPDATE a SET b = 5, c = ':b', d = 'it''s :b', e = 'x :b'::text WHERE f IN (1, 2) /* :b */;\n",
-            $this->build(new PostgreSQLPlatform(), $query),
-        );
+        self::assertStringEndsWith("\n" . $expected . "\n", $this->build($platform, new Query($sql, $values)));
     }
 
-    public function testBackslashesInTextsBelongToMySQL(): void
+    /**
+     * @return iterable<string, array{AbstractPlatform, string, list<mixed>|array<string, mixed>, string}>
+     */
+    public static function provideStatements(): iterable
     {
-        $query = new Query("SELECT 'a\\' ? ', ?", [1]);
+        yield 'names, texts, casts and lists' => [
+            new PostgreSQLPlatform(),
+            "UPDATE a SET b = :b, c = ':b', d = 'it''s :b', e = :e::text WHERE b = :b AND f IN (:f) /* :b */",
+            ['b' => 5, ':e' => 'x :b ?', 'f' => [1, 2]],
+            "UPDATE a SET b = 5, c = ':b', d = 'it''s :b', e = 'x :b ?'::text WHERE b = 5 AND f IN (1, 2) /* :b */;",
+        ];
+        yield 'an empty list' => [new SQLitePlatform(), 'DELETE FROM a WHERE b IN (?)', [[]], 'DELETE FROM a WHERE b IN (NULL);'];
+        yield 'question marks in comments' => [
+            new SQLitePlatform(),
+            "SELECT ? -- really?\n, /* or ? */ ?",
+            [1, 2],
+            "SELECT 1 -- really?\n, /* or ? */ 2;",
+        ];
+        yield 'operators of PostgreSQL' => [
+            new PostgreSQLPlatform(),
+            "DELETE FROM a WHERE b ?? 'c??' AND b ??| ARRAY[?] AND d = ?",
+            ['x', 2],
+            "DELETE FROM a WHERE b ? 'c??' AND b ?| ARRAY['x'] AND d = 2;",
+        ];
+        yield 'operators with named values' => [
+            new PostgreSQLPlatform(),
+            'DELETE FROM a WHERE b ?? :c AND d = :d',
+            ['d' => 2, 'c' => 'x'],
+            "DELETE FROM a WHERE b ? 'x' AND d = 2;",
+        ];
+        foreach ([new MySQLPlatform(), new MariaDBPlatform()] as $platform) {
+            yield 'backslashes on ' . $platform::class => [
+                $platform,
+                'UPDATE a SET b = "\" ? ", c = \'\\\' ? \', d = ? WHERE e = "?"',
+                [7],
+                'UPDATE a SET b = "\" ? ", c = \'\\\' ? \', d = 7 WHERE e = "?";',
+            ];
+        }
+        yield 'backslashes elsewhere' => [new PostgreSQLPlatform(), "SELECT 'a\\', ?", [1], "SELECT 'a\\', 1;"];
+    }
 
-        self::assertStringContainsString("SELECT 'a\\' ? ', 1;", $this->build(new MySQLPlatform(), $query));
-        self::assertStringContainsString("SELECT 'a\\' 1 ', ?;", $this->build(new PostgreSQLPlatform(), $query));
+    public function testAStatementWithoutValuesStaysAsItIs(): void
+    {
+        self::assertStringEndsWith("\nSELECT b ? 'c' FROM a;\n", $this->build(new PostgreSQLPlatform(), new Query("SELECT b ? 'c' FROM a")));
+    }
+
+    /**
+     * @param list<mixed>|array<string, mixed> $values
+     */
+    #[DataProvider('provideMismatches')]
+    public function testValuesAndPlaceholdersMustMatch(string $sql, array $values): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($sql);
+        $this->build(new PostgreSQLPlatform(), new Query($sql, $values));
+    }
+
+    /**
+     * @return iterable<string, array{string, list<mixed>|array<string, mixed>}>
+     */
+    public static function provideMismatches(): iterable
+    {
+        yield 'too few' => ['SELECT ?, ?', [1]];
+        yield 'too many' => ['SELECT ?', [1, 2]];
+        yield 'only in a comment' => ['SELECT 1 -- ?', [1]];
+        yield 'a name without a value' => ['SELECT :a, :b', ['a' => 1]];
+        yield 'a value without a name' => ['SELECT :a', ['a' => 1, 'b' => 2]];
+        yield 'names for positions' => ['SELECT ?', ['a' => 1]];
+        yield 'a wrong operator' => ["SELECT b ? 'c' FROM a WHERE d = ?", [1]];
     }
 
     public function testBooleansFollowTheDatabase(): void

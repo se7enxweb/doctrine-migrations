@@ -12,6 +12,7 @@ use Ibexa\Bundle\DoctrineMigrations\Migrations\RecordStorage;
 use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\AdjustNothing;
 use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\CreateNotes;
 use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\CreateOrders;
+use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\TooManyValues;
 use PDO;
 
 /**
@@ -53,6 +54,19 @@ final class SqlFileTest extends IntegrationTestCase
         self::assertSame(0, $this->platform('migrate')[0]);
         self::assertSame($rows, $this->getNotes());
         self::assertSame(CreateNotes::TEXT, $rows[0][1]);
+    }
+
+    public function testNoFileIsWrittenWhenTheValuesDoNotMatch(): void
+    {
+        $this->useSite([CreateOrders::class, TooManyValues::class]);
+        $file = sys_get_temp_dir() . '/' . uniqid('platform-migrations-') . '.sql';
+
+        [$exitCode, $output] = $this->platform('migrate', ['--dry-run' => true, '--write-sql' => $file]);
+
+        self::assertNotSame(0, $exitCode);
+        self::assertStringContainsString('No SQL file is written', $output);
+        self::assertFileDoesNotExist($file);
+        self::assertSame([], $this->getTables());
     }
 
     public function testAllCanBeRecordedAtOnce(): void

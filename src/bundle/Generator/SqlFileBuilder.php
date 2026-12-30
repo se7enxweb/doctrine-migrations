@@ -11,13 +11,11 @@ namespace Ibexa\Bundle\DoctrineMigrations\Generator;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\OraclePlatform;
 use Doctrine\DBAL\Types\Type;
 use Doctrine\Migrations\Generator\FileBuilder;
 use Doctrine\Migrations\Query\Query;
 use InvalidArgumentException;
-use RuntimeException;
 
 /**
  * Builds the file of "--write-sql" so that it can be run by hand: values stand in the statements, and nothing but
@@ -25,11 +23,6 @@ use RuntimeException;
  */
 final class SqlFileBuilder implements FileBuilder
 {
-    /**
-     * Texts, quoted names, comments and casts, which may contain characters that look like a placeholder.
-     */
-    private const string SKIPPED = '"(?:[^"]|"")*"|`[^`]*`|--[^\n]*|\/\*.*?\*\/|\$(\w*)\$.*?\$\1\$|::';
-
     public function __construct(private readonly Connection $connection)
     {
     }
@@ -54,7 +47,7 @@ final class SqlFileBuilder implements FileBuilder
         foreach (array_filter($queriesByVersion) as $version => $queries) {
             $file .= sprintf("\n-- Version %s\n", $version);
             foreach ($queries as $query) {
-                $file .= $this->end($this->insertValues($query)) . "\n";
+                $file .= $this->end($this->insertValues((string)$version, $query)) . "\n";
             }
         }
 
@@ -75,7 +68,7 @@ final class SqlFileBuilder implements FileBuilder
         return $sql . (strpos($lastLine, '--') === false ? ';' : "\n;");
     }
 
-    private function insertValues(Query $query): string
+    private function insertValues(string $version, Query $query): string
     {
         $sql = $query->getStatement();
         if ($query->getParameters() === []) {
@@ -83,34 +76,25 @@ final class SqlFileBuilder implements FileBuilder
         }
 
         $types = $query->getTypes();
-        $positioned = $named = [];
+        $values = [];
+        $position = 0;
         foreach ($query->getParameters() as $key => $value) {
-            $literal = $this->toLiteral($value, $types[$key] ?? null);
-            if (is_int($key)) {
-                $positioned[] = $literal;
-            } else {
-                $named[ltrim($key, ':')] = $literal;
-            }
+            $placeholder = is_int($key) ? $position++ : ':' . ltrim($key, ':');
+            $values[$placeholder] = $this->toLiteral($value, $types[$key] ?? null);
         }
 
-        // Only MySQL and MariaDB read a backslash in a text as an escape character.
-        $text = $this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform
-            ? "'(?:[^'\\\\]|\\\\.|'')*'"
-            : "'(?:[^']|'')*'";
+        // Finds the placeholders by the rules that count when Doctrine runs the statement.
+        $inserter = new ValueInserter($values);
+        $this->connection->getDatabasePlatform()->createSQLParser()->parse($sql, $inserter);
 
-        $result = preg_replace_callback(
-            '/' . $text . '|' . self::SKIPPED . '|(?<positioned>\?)|:(?<named>\w+)/s',
-            static function (array $match) use (&$positioned, $named): string {
-                if (($match['positioned'] ?? '') !== '' && $positioned !== []) {
-                    return array_shift($positioned);
-                }
-
-                return $named[$match['named'] ?? ''] ?? $match[0];
-            },
-            $sql,
-        );
+        $result = $inserter->getSql();
         if ($result === null) {
-            throw new RuntimeException('The values cannot be put into this statement: ' . $sql);
+            throw new InvalidArgumentException(sprintf(
+                'No SQL file is written: version "%s" has a statement with %d value(s) that do not match its placeholders: %s',
+                $version,
+                count($values),
+                $sql,
+            ));
         }
 
         return $result;
@@ -119,7 +103,7 @@ final class SqlFileBuilder implements FileBuilder
     private function toLiteral(mixed $value, mixed $type): string
     {
         if (is_array($value) && !is_string($type) && !$type instanceof Type) {
-            return implode(', ', array_map(fn (mixed $item): string => $this->toLiteral($item, null), $value));
+            return $value === [] ? 'NULL' : implode(', ', array_map(fn (mixed $item): string => $this->toLiteral($item, null), $value));
         }
 
         if (is_string($type)) {

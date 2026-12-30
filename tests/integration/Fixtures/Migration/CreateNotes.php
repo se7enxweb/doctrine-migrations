@@ -20,7 +20,7 @@ final class CreateNotes extends AbstractSqlMigration implements IbexaMigrationIn
 
     public function getDescription(): string
     {
-        return 'Creates the addresses table';
+        return 'Creates the notes table';
     }
 
     public static function getTargetVersion(): string
@@ -41,5 +41,11 @@ final class CreateNotes extends AbstractSqlMigration implements IbexaMigrationIn
             ['id' => 1, 'text' => self::TEXT, 'amount' => null]
         );
         $this->addSql("INSERT INTO test_note (id, text, amount) VALUES (?, 'What? :id', ?)", [2, 7], ['integer', 'integer']);
+
+        if ($this->isPostgreSQL()) {
+            $this->addSql("UPDATE test_note SET amount = ? WHERE '{\"a\": 1}'::jsonb ?? 'a' AND id = ?", [8, 2], ['integer', 'integer']);
+        } elseif ($this->isMySQL() || $this->isMariaDB()) {
+            $this->addSql('UPDATE test_note SET text = "\" ? ", amount = ? WHERE id = ?', [8, 2], ['integer', 'integer']);
+        }
     }
 }
