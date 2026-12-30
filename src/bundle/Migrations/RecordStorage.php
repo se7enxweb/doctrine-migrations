@@ -19,13 +19,15 @@ use Doctrine\Migrations\Metadata\Storage\MetadataStorage;
 use Doctrine\Migrations\Metadata\Storage\TableMetadataStorage;
 use Doctrine\Migrations\Metadata\Storage\TableMetadataStorageConfiguration;
 use Doctrine\Migrations\MigrationsRepository;
-use Doctrine\Migrations\Query\Query;
 use Doctrine\Migrations\Version\Comparator;
 use Doctrine\Migrations\Version\ExecutionResult;
 use Doctrine\Migrations\Version\Version;
 
 /**
  * Records finished platform migrations in a table of their own.
+ *
+ * It has no getSql() method on purpose: Doctrine would add the statements to the file of "--write-sql", which is meant for
+ * databases that may not have this table yet.
  *
  * Releases 4.6.33 and 5.0.11 recorded them in the project's table. A migration found there counts as finished, and its record
  * moves over with the first command that writes. The new record is always written before the old one is deleted, so an
@@ -122,16 +124,6 @@ final class RecordStorage implements MetadataStorage
             $this->initialize();
             $this->storage->reset();
         });
-    }
-
-    /**
-     * Statements that record a migration, for the file written by "--write-sql".
-     *
-     * @return iterable<Query>
-     */
-    public function getSql(ExecutionResult $result): iterable
-    {
-        return $this->storage->getSql($result);
     }
 
     private function initialize(): void
