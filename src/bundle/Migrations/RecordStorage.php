@@ -10,6 +10,8 @@ namespace Ibexa\Bundle\DoctrineMigrations\Migrations;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\TableExistsException;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Migrations\Metadata\ExecutedMigration;
 use Doctrine\Migrations\Metadata\ExecutedMigrationsList;
@@ -25,7 +27,7 @@ use Doctrine\Migrations\Version\Version;
 /**
  * Records finished platform migrations in a table of their own.
  *
- * The first releases recorded them in the project's table. A migration found there counts as finished, and its record
+ * Releases 4.6.33 and 5.0.11 recorded them in the project's table. A migration found there counts as finished, and its record
  * moves over with the first command that writes. The new record is always written before the old one is deleted, so an
  * interrupted move leaves two records at worst, and the next run cleans up.
  */
@@ -134,7 +136,13 @@ final class RecordStorage implements MetadataStorage
 
     private function initialize(): void
     {
-        $this->storage->ensureInitialized();
+        try {
+            $this->storage->ensureInitialized();
+        } catch (TableExistsException|UniqueConstraintViolationException) {
+            // Another process has created the table meanwhile. PostgreSQL may report that as a duplicate key.
+            $this->storage->ensureInitialized();
+        }
+
         $this->takeOverProjectRecords();
     }
 
@@ -148,16 +156,28 @@ final class RecordStorage implements MetadataStorage
         $executedMigrations = $this->storage->getExecutedMigrations();
         foreach ($projectRecords as $version => $record) {
             if (!$executedMigrations->hasMigration(new Version($version))) {
-                $this->connection->insert($this->table->getTableName(), [
-                    $this->table->getVersionColumnName() => $version,
-                    $this->table->getExecutedAtColumnName() => $record['executed_at'],
-                    $this->table->getExecutionTimeColumnName() => $record['execution_time'],
-                ]);
+                $this->takeOver($version, $record);
             }
 
             $this->connection->delete($this->projectTable->getTableName(), [
                 $this->projectTable->getVersionColumnName() => $version,
             ]);
+        }
+    }
+
+    /**
+     * @param array{executed_at: string|null, execution_time: int|string|null} $record
+     */
+    private function takeOver(string $version, array $record): void
+    {
+        try {
+            $this->connection->insert($this->table->getTableName(), [
+                $this->table->getVersionColumnName() => $version,
+                $this->table->getExecutedAtColumnName() => $record['executed_at'],
+                $this->table->getExecutionTimeColumnName() => $record['execution_time'],
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            // Another process has written the same record meanwhile.
         }
     }
 
