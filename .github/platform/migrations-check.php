@@ -18,6 +18,7 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
+ini_set('display_errors', 'stderr');
 $user = (string)realpath($argv[1]);
 require $user . '/vendor/autoload.php';
 
@@ -37,6 +38,9 @@ require $work . '/CheckedKernel.php';
 
 final class CheckKernel extends Ibexa\Tests\Integration\User\CheckedKernel
 {
+    /** Every build of the container gets a directory of its own */
+    public static int $build = 0;
+
     public function registerContainerConfiguration(LoaderInterface $loader): void
     {
         parent::registerContainerConfiguration($loader);
@@ -54,7 +58,7 @@ final class CheckKernel extends Ibexa\Tests\Integration\User\CheckedKernel
 
     public function getCacheDir(): string
     {
-        return CHECK_WORK . '/cache';
+        return CHECK_WORK . '/cache-' . self::$build;
     }
 
     public function getLogDir(): string
@@ -256,7 +260,7 @@ foreach (preg_grep('/addSql/', explode("\n", $generated)) as $line) {
 
 $same = true;
 for ($build = 0; $build < 20; ++$build) {
-    rename(CHECK_WORK . '/cache', CHECK_WORK . '/cache-' . $build);
+    ++CheckKernel::$build;
     $same = $same && order() === $order;
 }
 report('the order is the same after 20 new builds of the container', $same);

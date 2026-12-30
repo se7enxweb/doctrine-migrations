@@ -72,6 +72,9 @@ jobs:
               run: |
                   php migrations/.github/platform/prepare.php ${{ matrix.package }} "$VERSION" migrations doctrine-schema test-core ${{ matrix.package == 'user' && 'core:4.6.x-dev' || '' }}
                   cd ${{ matrix.package }}
+                  if [ "${{ matrix.php }}" = 7.4 ]; then
+                      composer require --no-update --no-interaction 'se7enxweb/flysystem:^2.5.1' 'se7enxweb/jwt:4.3.1' 'se7enxweb/graphql-php:^14.11.12' 'se7enxweb/twig:~3.11.7'
+                  fi
                   composer update --no-install --no-scripts --no-interaction --no-progress
                   php ../migrations/.github/platform/prepare.php --check . se7enxweb/doctrine-migrations
                   composer install --no-scripts --no-interaction --no-progress
@@ -115,5 +118,5 @@ jobs:
             - name: All migrations of core and user on an empty database
               if: ${{ !cancelled() && matrix.package == 'user' }}
               run: |
-                  if [ "${{ matrix.database }}" = SQLite ]; then export DATABASE_URL="sqlite:///$RUNNER_TEMP/check.sqlite"; fi
+                  if [ "${{ matrix.database }}" = SQLite ]; then export DATABASE_URL="sqlite://i@i/$RUNNER_TEMP/check.sqlite"; fi
                   migrations/.github/platform/suite.sh "${{ matrix.database }}" . php -d memory_limit=-1 migrations/.github/platform/migrations-check.php user
