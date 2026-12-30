@@ -39,7 +39,7 @@ final class MigrationRunContextTest extends TestCase
         $context = new MigrationRunContext(['collation' => 'latin1_bin`']);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('"collation"');
+        $this->expectExceptionMessage('tables.options.collation" has the value "latin1_bin`"');
         $context->getTableCollation();
     }
 }

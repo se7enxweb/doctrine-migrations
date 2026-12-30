@@ -70,7 +70,11 @@ final class MigrationRunContext
         }
 
         if (preg_match('/^\w+$/D', $value) !== 1) {
-            throw new InvalidArgumentException(sprintf('The table option "%s" is not a valid name.', $option));
+            throw new InvalidArgumentException(sprintf(
+                'The setting "ibexa_doctrine_schema.tables.options.%s" has the value "%s", which is not a plain name.',
+                $option,
+                $value,
+            ));
         }
 
         return $value;
