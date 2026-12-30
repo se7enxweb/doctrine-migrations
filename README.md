@@ -200,6 +200,8 @@ Rules to know:
   `ibexa_doctrine_schema.tables.options`, that part is replaced.
   Write the collation under the key `collate`, not `collation`: the installer only reads `collate` with DBAL 2.13, and
   so both make the same tables.
+- With DBAL 2.13, do not write a name with a colon, like `:id`, in an SQL comment of a statement with named values: DBAL
+  2.13 takes it for a placeholder, and `migrate` fails.
 - Use `isMySQL()`, `isMariaDB()`, `isPostgreSQL()` and `isSqlite()` to tell databases apart. MariaDB is not MySQL here.
 - Migrations run in a transaction on PostgreSQL and SQLite. MySQL and MariaDB cannot roll back schema changes, so a
   migration that fails there may leave a part of its changes.
