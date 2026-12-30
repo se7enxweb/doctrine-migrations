@@ -1,7 +1,7 @@
 <?php
 
 /**
- * @copyright Copyright (C) 7x. All rights reserved.
+ * @copyright Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
  * @license GNU General Public License v2.0 or later
  *
  * Lets a checkout of a platform package use the packages that lie beside it.

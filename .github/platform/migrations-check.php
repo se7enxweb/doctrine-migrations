@@ -1,7 +1,7 @@
 <?php
 
 /**
- * @copyright Copyright (C) 7x. All rights reserved.
+ * @copyright Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
  * @license GNU General Public License v2.0 or later
  *
  * Runs the commands with all migrations of core and user on an empty database, which it deletes several times.
