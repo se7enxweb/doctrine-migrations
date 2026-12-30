@@ -18,6 +18,14 @@ use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\CutOffBeforeRe
  */
 final class ProcessTest extends IntegrationTestCase
 {
+    private string $output;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->output = (string)tempnam(sys_get_temp_dir(), 'platform-migrations-');
+    }
+
     public function testARunIsCutOffBeforeTheRecord(): void
     {
         $migrations = [CreateOrders::class, CutOffBeforeRecord::class];
@@ -58,7 +66,7 @@ final class ProcessTest extends IntegrationTestCase
                 $exitCodes[] = $this->wait($process);
             }
 
-            self::assertSame([0, 0, 0, 0], $exitCodes);
+            self::assertSame([0, 0, 0, 0], $exitCodes, (string)file_get_contents($this->output));
             self::assertRecorded(self::MIGRATIONS, RecordStorage::TABLE_NAME, $this);
             self::assertRecorded([], self::PROJECT_TABLE, $this);
         }
@@ -103,7 +111,7 @@ final class ProcessTest extends IntegrationTestCase
                 json_encode($migrations, JSON_THROW_ON_ERROR),
                 json_encode(['command' => 'ibexa:doctrine:migrations:migrate'], JSON_THROW_ON_ERROR),
             ],
-            [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+            [1 => ['file', $this->output, 'a'], 2 => ['file', $this->output, 'a']],
             $pipes,
         );
         self::assertIsResource($process);
