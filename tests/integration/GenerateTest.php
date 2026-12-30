@@ -55,6 +55,17 @@ final class GenerateTest extends IntegrationTestCase
         self::assertMatchesRegularExpression('/Version\d+ \| migrated/', $this->platform('versions')[1]);
     }
 
+    public function testTheProjectDecidesAboutTransactionsOfNewClasses(): void
+    {
+        self::assertSame(0, $this->platform('generate')[0]);
+        self::assertStringNotContainsString('isTransactional', (string)file_get_contents($this->getOnlyFile()));
+
+        $this->setUp();
+        $this->useSite([], $this->directory, projectConfig: ['transactional' => false]);
+        self::assertSame(0, $this->platform('generate')[0]);
+        self::assertStringContainsString('isTransactional', (string)file_get_contents($this->getOnlyFile()));
+    }
+
     public function testTheProjectKeepsItsOwnTemplate(): void
     {
         self::assertSame(0, $this->console('doctrine:migrations:generate')[0]);
@@ -124,7 +135,7 @@ final class GenerateTest extends IntegrationTestCase
         $namespaces = $this->getConnection()->createSchemaManager()->introspectSchema()->getNamespaces();
 
         $provider = $this->createStub(SchemaProvider::class);
-        $provider->method('createSchema')->willReturn(new Schema([], [], null, array_values($namespaces)));
+        $provider->method('createSchema')->willReturn(new Schema([], [], null, $namespaces));
 
         $factory = $this->getDependencyFactory();
         $factory->setService(SchemaProvider::class, $provider);

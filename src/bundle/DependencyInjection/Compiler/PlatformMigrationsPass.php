@@ -29,7 +29,7 @@ final class PlatformMigrationsPass implements CompilerPassInterface
 {
     private const string PROJECT_CONFIGURATION = 'doctrine.migrations.configuration';
     private const string PROJECT_MIGRATION_TAG = 'doctrine_migrations.migration';
-    private const string TABLE_OPTIONS_PARAMETER = 'ibexa.schema.default_table_options';
+    private const string SITE_TABLE_OPTIONS = 'ibexa.schema.default_table_options';
 
     public function process(ContainerBuilder $container): void
     {
@@ -40,13 +40,15 @@ final class PlatformMigrationsPass implements CompilerPassInterface
             );
         }
 
-        if ($container->hasParameter(self::TABLE_OPTIONS_PARAMETER)) {
+        if ($container->hasParameter(self::SITE_TABLE_OPTIONS)) {
             $container
                 ->getDefinition('ibexa.doctrine_migrations.run_context')
-                ->setArgument(0, '%' . self::TABLE_OPTIONS_PARAMETER . '%');
+                ->setArgument(0, '%' . self::SITE_TABLE_OPTIONS . '%');
         }
 
+        // The service id, usually the class name, is the version: records hold it, and commands take it.
         $migrations = [];
+        $classes = [];
         foreach (array_keys($container->findTaggedServiceIds(IbexaMigrationTag::TAG)) as $id) {
             $definition = $container->getDefinition($id);
             if ($definition->isAbstract()) {
@@ -64,12 +66,17 @@ final class PlatformMigrationsPass implements CompilerPassInterface
             }
 
             $this->prepare($definition);
-            $migrations[$class] = new Reference($id);
+            $migrations[$id] = new Reference($id);
+            $classes[$id] = $class;
         }
 
         $container
             ->getDefinition(IbexaOnlyMigrationsRepository::SERVICE_ID)
             ->setArguments([ServiceLocatorTagPass::register($container, $migrations), array_keys($migrations)]);
+
+        $container
+            ->getDefinition('ibexa.doctrine_migrations.dependency_factory_builder')
+            ->addArgument($classes);
     }
 
     private function prepare(Definition $definition): void

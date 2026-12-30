@@ -161,4 +161,31 @@ final class CommandTest extends IntegrationTestCase
             self::assertNotContains('test_partial', $this->getTables());
         }
     }
+
+    public function testAllOrNothingOfTheProjectCounts(): void
+    {
+        $this->useSite([CreateOrders::class, FailInTheMiddle::class], projectConfig: ['all_or_nothing' => true]);
+
+        [$exitCode, $output] = $this->platform('migrate');
+
+        self::assertNotSame(0, $exitCode);
+        self::assertRecorded([], RecordStorage::TABLE_NAME, $this);
+        self::assertSame([RecordStorage::TABLE_NAME], $this->getTables());
+        if ($this->getConnection()->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+            // Doctrine refuses what these databases cannot do, before anything has run.
+            self::assertStringContainsString('all-or-nothing', $output);
+        }
+
+        // The option wins over the setting.
+        $this->platform('migrate', ['--no-all-or-nothing' => true]);
+        self::assertRecorded([CreateOrders::class], RecordStorage::TABLE_NAME, $this);
+    }
+
+    public function testTheAllOrNothingOptionCounts(): void
+    {
+        $this->useSite([CreateOrders::class, FailInTheMiddle::class]);
+
+        self::assertNotSame(0, $this->platform('migrate', ['--all-or-nothing' => null])[0]);
+        self::assertRecorded([], RecordStorage::TABLE_NAME, $this);
+    }
 }

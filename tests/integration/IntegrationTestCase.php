@@ -56,7 +56,7 @@ abstract class IntegrationTestCase extends TestCase
     }
 
     /**
-     * @param list<class-string> $migrations
+     * @param array<class-string> $migrations
      * @param mixed ...$settings further arguments of the test kernel, by name
      */
     protected function useSite(

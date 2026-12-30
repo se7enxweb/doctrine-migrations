@@ -35,18 +35,23 @@ use Psr\Log\LoggerInterface;
 /**
  * Builds a Doctrine Migrations setup of its own for platform migrations.
  *
- * It only reads the project's configuration: where to write new classes, and where older releases recorded.
+ * It only reads the project's configuration: where to write new classes, how to use transactions, and where older
+ * releases recorded.
  */
 final class DependencyFactoryBuilder
 {
     private const string TEMPLATE = __DIR__ . '/../Resources/templates/migration.php.tpl';
 
+    /**
+     * @param array<string, class-string> $classes classes of the migrations by service id
+     */
     public function __construct(
         private readonly Connection $connection,
         private readonly Configuration $projectConfiguration,
         private readonly MigrationsRepository $repository,
         private readonly MigrationRunContext $runContext,
         private readonly ?LoggerInterface $logger = null,
+        private readonly array $classes = [],
     ) {
     }
 
@@ -62,7 +67,7 @@ final class DependencyFactoryBuilder
         );
 
         $definitions = [
-            Comparator::class => static fn (): Comparator => new IbexaMigrationComparator(),
+            Comparator::class => fn (): Comparator => new IbexaMigrationComparator(null, $this->classes),
             MigrationsRepository::class => fn (): MigrationsRepository => $this->repository,
             MetadataStorage::class => $this->createStorage(...),
             MigratorConfigurationFactory::class => static fn (DependencyFactory $factory): MigratorConfigurationFactory => new DryRunConfigurationFactory(
@@ -87,6 +92,8 @@ final class DependencyFactoryBuilder
         $configuration->setMetadataStorageConfiguration(RecordStorage::createTableConfiguration());
         $configuration->setCustomTemplate(self::TEMPLATE);
         $configuration->setCheckDatabasePlatform($this->projectConfiguration->isDatabasePlatformChecked());
+        $configuration->setAllOrNothing($this->projectConfiguration->isAllOrNothing());
+        $configuration->setTransactional($this->projectConfiguration->isTransactional());
 
         foreach ($this->projectConfiguration->getMigrationDirectories() as $namespace => $directory) {
             $configuration->addMigrationsDirectory($namespace, $directory);

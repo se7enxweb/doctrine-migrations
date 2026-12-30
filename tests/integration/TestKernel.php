@@ -24,7 +24,7 @@ use Symfony\Component\HttpKernel\Kernel;
 final class TestKernel extends Kernel
 {
     /**
-     * @param list<class-string> $migrations classes to tag as platform migrations
+     * @param array<class-string> $migrations classes to tag as platform migrations, with the service id as key if it differs
      * @param array<string, mixed> $projectConfig "doctrine_migrations" settings on top of the project directory
      * @param array<string, mixed>|null $tableOptions
      * @param list<class-string<BundleInterface>> $siteBundles
@@ -72,9 +72,9 @@ final class TestKernel extends Kernel
                 $container->setParameter('ibexa.schema.default_table_options', $this->tableOptions);
             }
 
-            foreach ($this->migrations as $migration) {
+            foreach ($this->migrations as $id => $migration) {
                 $container
-                    ->register($migration, $migration)
+                    ->register(is_string($id) ? $id : $migration, $migration)
                     ->setAutowired(true)
                     ->setAutoconfigured(true)
                     ->addTag(IbexaMigrationTag::TAG);
