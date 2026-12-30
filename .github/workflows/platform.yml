@@ -13,12 +13,11 @@ permissions:
 env:
     VERSION: 6.0.x-dev
     COMPOSER_ROOT_VERSION: 6.0.x-dev
-    TEST_CORE_REF: '6.0'
     PHPUNIT: php -d memory_limit=-1 vendor/bin/phpunit --colors=never --no-progress --display-skipped
 
 jobs:
     platform:
-        name: ${{ matrix.package }} ${{ matrix.ref }}, ${{ matrix.database }}
+        name: ${{ matrix.package }} ${{ matrix.ref }}, PHP ${{ matrix.php }}, ${{ matrix.database }}
         runs-on: ubuntu-24.04
         timeout-minutes: 60
         strategy:
@@ -26,6 +25,7 @@ jobs:
             matrix:
                 package: [core, user]
                 ref: ['6.x', '6.0']
+                php: ['8.5']
                 database: [SQLite, MySQL 8.4, MariaDB 11.4, PostgreSQL 16]
                 exclude:
                     - package: core
@@ -52,7 +52,7 @@ jobs:
             - uses: actions/checkout@v4
               with:
                   repository: se7enxweb/test-core
-                  ref: ${{ env.TEST_CORE_REF }}
+                  ref: '6.0'
                   path: test-core
             - name: Get Exponential 6
               if: matrix.package == 'core'
@@ -63,64 +63,43 @@ jobs:
                   path: exponential
             - uses: shivammathur/setup-php@v2
               with:
-                  php-version: '8.5'
+                  php-version: ${{ matrix.php }}
                   extensions: pdo_mysql, pdo_pgsql, pdo_sqlite, gd, intl, xsl
                   coverage: none
             - name: Install ${{ matrix.package }} with this package
               run: |
-                  php migrations/.github/platform/prepare.php ${{ matrix.package }} "$VERSION" migrations doctrine-schema test-core ${{ matrix.package == 'user' && 'core' || '' }}
+                  php migrations/.github/platform/prepare.php ${{ matrix.package }} "$VERSION" migrations doctrine-schema test-core ${{ matrix.package == 'user' && 'core:6.0.x-dev' || '' }}
                   cd ${{ matrix.package }}
                   composer update --no-install --no-scripts --no-interaction --no-progress
                   php ../migrations/.github/platform/prepare.php --check . se7enxweb/doctrine-migrations
                   composer install --no-scripts --no-interaction --no-progress
                   diff -r ../migrations/src vendor/se7enxweb/doctrine-migrations/src
-            - name: Start the database
-              if: matrix.database != 'SQLite'
-              run: |
-                  case "${{ matrix.database }}" in
-                      MySQL*) image=mysql:8.4 port=3306 health='mysqladmin ping -h 127.0.0.1 -ptest'
-                          url='mysql://root:test@127.0.0.1:3306/test?serverVersion=8.4.0&charset=utf8mb4' ;;
-                      MariaDB*) image=mariadb:11.4 port=3306 health='healthcheck.sh --connect --innodb_initialized'
-                          url='mysql://root:test@127.0.0.1:3306/test?serverVersion=11.4.0-MariaDB&charset=utf8mb4' ;;
-                      *) image=postgres:16 port=5432 health='pg_isready -h 127.0.0.1 -U postgres'
-                          url='postgresql://postgres:test@127.0.0.1:5432/test?serverVersion=16&charset=utf8' ;;
-                  esac
-                  docker run -d --name db -p $port:$port -e MYSQL_ROOT_PASSWORD=test -e MYSQL_DATABASE=test \
-                      -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test --health-cmd "$health" --health-interval 2s $image
-                  timeout 120 sh -c 'until [ "$(docker inspect -f "{{.State.Health.Status}}" db)" = healthy ]; do sleep 2; done'
-                  echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
             - name: Integration tests of core on the migrations
               if: ${{ !cancelled() && matrix.package == 'core' }}
-              working-directory: core
-              run: $PHPUNIT -c phpunit-integration.xml
+              run: migrations/.github/platform/suite.sh "${{ matrix.database }}" core $PHPUNIT -c phpunit-integration.xml
               env:
                   IBEXA_TEST_SCHEMA_BUILDER_EVENT_ENABLED: '0'
             - name: The same tests without the migrations
               if: ${{ !cancelled() && matrix.package == 'core' }}
-              working-directory: core
-              run: $PHPUNIT -c phpunit-integration.xml
+              run: migrations/.github/platform/suite.sh "${{ matrix.database }}" core $PHPUNIT -c phpunit-integration.xml
               continue-on-error: true
             - name: Tests of the installer of core
               if: ${{ !cancelled() && matrix.package == 'core' }}
-              working-directory: core
-              run: $PHPUNIT -c phpunit-integration-legacy.xml --testsuite integration_repository_installer
+              run: migrations/.github/platform/suite.sh "${{ matrix.database }}" core $PHPUNIT -c phpunit-integration-legacy.xml --testsuite integration_repository_installer
             - name: The platform on a database of Exponential
               if: ${{ !cancelled() && matrix.package == 'core' }}
-              working-directory: core
-              run: $PHPUNIT -c phpunit-integration-shared-database.xml
+              run: migrations/.github/platform/suite.sh "${{ matrix.database }}" core $PHPUNIT -c phpunit-integration-shared-database.xml
               env:
                   EXPONENTIAL_DIR: ${{ github.workspace }}/exponential
                   EXPECTED_DATABASE: ${{ matrix.database }}
             - name: Unit tests of core
               if: ${{ !cancelled() && matrix.package == 'core' && matrix.database == 'SQLite' }}
-              working-directory: core
-              run: $PHPUNIT -c phpunit.xml
+              run: migrations/.github/platform/suite.sh "${{ matrix.database }}" core $PHPUNIT -c phpunit.xml
             - name: Legacy integration tests of core
               if: ${{ !cancelled() && matrix.package == 'core' && matrix.database == 'SQLite' }}
-              working-directory: core
               run: |
                   code=0
-                  $PHPUNIT -c phpunit-integration-legacy.xml > "$RUNNER_TEMP/legacy.txt" || code=$?
+                  migrations/.github/platform/suite.sh "${{ matrix.database }}" core $PHPUNIT -c phpunit-integration-legacy.xml > "$RUNNER_TEMP/legacy.txt" || code=$?
                   tail -n 5 "$RUNNER_TEMP/legacy.txt"
                   echo 'Reasons of the skipped tests:'
                   awk '/^[0-9]+\) /{getline line; print substr(line, 1, 170)}' "$RUNNER_TEMP/legacy.txt" \
@@ -128,12 +107,11 @@ jobs:
                   exit $code
             - name: Tests of user on the migrations
               if: ${{ !cancelled() && matrix.package == 'user' }}
-              working-directory: user
-              run: $PHPUNIT -c phpunit.xml
+              run: migrations/.github/platform/suite.sh "${{ matrix.database }}" user $PHPUNIT -c phpunit.xml
               env:
                   IBEXA_TEST_SCHEMA_BUILDER_EVENT_ENABLED: '0'
             - name: All migrations of core and user on an empty database
               if: ${{ !cancelled() && matrix.package == 'user' }}
               run: |
-                  export DATABASE_URL="${DATABASE_URL:-sqlite:///$RUNNER_TEMP/check.sqlite}"
-                  php -d memory_limit=-1 migrations/.github/platform/migrations-check.php user
+                  if [ "${{ matrix.database }}" = SQLite ]; then export DATABASE_URL="sqlite:///$RUNNER_TEMP/check.sqlite"; fi
+                  migrations/.github/platform/suite.sh "${{ matrix.database }}" . php -d memory_limit=-1 migrations/.github/platform/migrations-check.php user

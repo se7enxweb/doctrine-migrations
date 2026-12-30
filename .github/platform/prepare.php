@@ -6,7 +6,7 @@
  *
  * Lets a checkout of a platform package use the packages that lie beside it.
  *
- *     php prepare.php <directory> <version> <directory of a package>...
+ *     php prepare.php <directory> <version> <directory of a package>[:<its version>]...
  *     php prepare.php --check <directory> <name of a package>...
  *
  * The second form reads the lock file and fails if one of the packages comes from anywhere else than a directory.
@@ -55,9 +55,10 @@ $composer = readJson($directory . '/composer.json');
 $repositories = [];
 $names = [];
 
-foreach (array_slice($arguments, 2) as $path) {
+foreach (array_slice($arguments, 2) as $argument) {
+    [$path, $packageVersion] = explode(':', $argument) + [1 => $version];
     $package = readJson($path . '/composer.json');
-    $names[$package['name']] = $version;
+    $names[$package['name']] = $packageVersion;
     foreach (['require', 'require-dev'] as $section) {
         foreach (array_keys(($package['replace'] ?? []) + [$package['name'] => '']) as $name) {
             unset($composer[$section][$name]);
@@ -66,7 +67,7 @@ foreach (array_slice($arguments, 2) as $path) {
     $repositories[] = [
         'type' => 'path',
         'url' => realpath($path),
-        'options' => ['symlink' => false, 'versions' => [$package['name'] => $version]],
+        'options' => ['symlink' => false, 'versions' => [$package['name'] => $packageVersion]],
     ];
 }
 
