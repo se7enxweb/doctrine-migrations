@@ -46,6 +46,10 @@ final class SqlFileBuilder implements FileBuilder
             $direction,
             ($now ?? new DateTimeImmutable())->format('Y-m-d H:i:s'),
         );
+        if (count($queriesByVersion) > 1) {
+            $file .= "-- This file covers several migrations. One that depends on the result of an earlier one may be missing.\n"
+                . "-- On a new database run \"migrate\", or apply one migration at a time with \"migrate next\".\n";
+        }
         foreach (array_keys(array_filter($queriesByVersion, static fn (array $queries): bool => $queries === [])) as $version) {
             $file .= sprintf("-- Not in this file, because it had nothing to do: %s\n", $version);
         }
