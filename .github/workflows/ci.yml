@@ -2,7 +2,7 @@ name: CI
 
 on:
     push:
-        branches: ['4.6']
+        branches: ['4.6', 'replacement-*']
     pull_request:
 
 permissions:
