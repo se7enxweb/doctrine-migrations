@@ -26,6 +26,10 @@ enum SqlPlatform: string
 
     case SQLITE = 'sqlite';
 
+    case ORACLE = 'oracle';
+
+    case SQLSERVER = 'sqlserver';
+
     /**
      * @return list<self>
      */
