@@ -38,8 +38,11 @@ return [
 ];
 ```
 
-There is nothing to configure. A site that has the package but does not register the bundle works as before, without the
-commands.
+There is nothing to configure. The settings `all_or_nothing` and `transactional` of `doctrine_migrations` count for
+platform migrations too. MySQL and MariaDB cannot do `all_or_nothing`, and Doctrine refuses it there: give `migrate` the
+option `--no-all-or-nothing` on such a site.
+
+A site that has the package but does not register the bundle works as before, without the commands.
 
 ## Update the database after an update of the platform
 
@@ -53,6 +56,14 @@ php bin/console ibexa:doctrine:migrations:migrate
 
 Repeat the commands with `--siteaccess=<name>` for every further repository. It is safe to run them at any time: a
 migration that is recorded as finished does not run again.
+
+In a cluster, run `migrate` on one server only, and wait for its end. Containers may all run it when they start as long
+as no migration is waiting. There is no lock against a second run of the same migration at the same time. On PostgreSQL and SQLite the slower run stops with an error and leaves nothing behind. On MySQL and MariaDB both
+runs may stop, each with a part of a change done.
+
+If a run on MySQL or MariaDB is cut off, look at the database before you go on: the last migration may have made its
+changes without being recorded. If all of them are there, record it with `version --add '<class>'`; if only some are,
+complete them by hand first. Then run `migrate` again.
 
 ## Commands
 
@@ -89,7 +100,7 @@ Table `ibexa_doctrine_migration_versions`:
 
 | Column | Type | Content |
 |---|---|---|
-| `version` | string, 191 characters, primary key | full class name of the migration |
+| `version` | string, 191 characters, primary key | service id of the migration, which is its full class name as a rule |
 | `executed_at` | date and time, may be empty | when it ran |
 | `execution_time` | integer, may be empty | how long it ran, in milliseconds |
 
@@ -98,7 +109,7 @@ Table `ibexa_doctrine_migration_versions`:
 Update the package with Composer. Neither `config/bundles.php` nor the database needs a change by hand, and existing
 records stay valid.
 
-The first releases (4.6.33, 5.0.11 and 6.0.0) recorded platform migrations in the table of the project. Such a record
+Releases 4.6.33 and 5.0.11 recorded platform migrations in the table of the project. Such a record
 counts as finished. It moves to the table above, with its date and duration, the first time a command changes something,
 for example with `migrate`. Commands that only show something, and dry runs, leave it where it is. The records of your own
 migrations are not touched. A table name and column names set in `doctrine_migrations.storage` are respected.
@@ -147,10 +158,11 @@ services:
 
 Rules to know:
 
-- The class name is the name of the version. Do not rename a migration that has been released.
-- Migrations run by target version, then by creation date, then by class name. Those without `IbexaMigrationInterface`
+- The service id is the name of the version. Use the class name as id, and rename neither once the migration has been
+  released: it would run again.
+- Migrations run by target version, then by creation date, then by version. Those without `IbexaMigrationInterface`
   run last. A migration that belongs before one that is already finished still runs.
-- In an SQL file, a line with exactly `-- ibexa:sql-statement-separator` separates two statements. Semicolons do not.
+- In an SQL file, a line with only `-- ibexa:sql-statement-separator` separates two statements. Semicolons do not.
 - End CREATE TABLE statements for MySQL and MariaDB with
   ``DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_520_ci` ``. If the site sets another charset or collation in
   `ibexa_doctrine_schema.tables.options`, that part is replaced.
