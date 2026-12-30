@@ -22,8 +22,11 @@ final class DryRunSchemaDiffProvider implements SchemaDiffProvider
 {
     private ?AbstractMigration $dryRunMigration = null;
 
-    public function __construct(private readonly SchemaDiffProvider $provider)
+    private SchemaDiffProvider $provider;
+
+    public function __construct(SchemaDiffProvider $provider)
     {
+        $this->provider = $provider;
     }
 
     /**

@@ -12,7 +12,6 @@ use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Schema\AbstractAsset;
 use Doctrine\DBAL\Schema\AbstractSchemaManager;
-use Doctrine\DBAL\Schema\NamedObject;
 use Doctrine\Migrations\Generator\DiffGenerator;
 use Doctrine\Migrations\Generator\Generator;
 use Doctrine\Migrations\Generator\SqlGenerator;
@@ -26,19 +25,26 @@ use Ibexa\Bundle\DoctrineMigrations\Migrations\SchemaFilter;
  */
 final class VersionTablesDiffGenerator extends DiffGenerator
 {
+    private Configuration $configuration;
+
+    /**
+     * @var list<string>
+     */
+    private array $versionTables;
+
     /**
      * @param AbstractSchemaManager<AbstractPlatform> $schemaManager
      * @param list<string> $versionTables
      */
     public function __construct(
-        private readonly Configuration $configuration,
+        Configuration $configuration,
         AbstractSchemaManager $schemaManager,
         SchemaProvider $schemaProvider,
         AbstractPlatform $platform,
         Generator $migrationGenerator,
         SqlGenerator $migrationSqlGenerator,
         SchemaProvider $emptySchemaProvider,
-        private readonly array $versionTables,
+        array $versionTables
     ) {
         parent::__construct(
             $configuration,
@@ -49,23 +55,40 @@ final class VersionTablesDiffGenerator extends DiffGenerator
             $migrationSqlGenerator,
             $emptySchemaProvider,
         );
+
+        $this->configuration = $configuration;
+        $this->versionTables = $versionTables;
     }
 
     /**
-     * @param mixed ...$options the further options of the parent method, which differ between its releases
+     * Releases of Doctrine Migrations differ in number and order of the options, so they are passed on as they come.
+     *
+     * @param mixed $formatted
+     * @param mixed $option4
+     * @param mixed $option5
+     * @param mixed $option6
+     * @param mixed $option7
      */
-    public function generate(string $fqcn, ?string $filterExpression, mixed ...$options): string
-    {
+    public function generate(
+        string $fqcn,
+        ?string $filterExpression,
+        $formatted = false,
+        $option4 = null,
+        $option5 = null,
+        $option6 = null,
+        $option7 = null
+    ): string {
+        $options = array_slice(func_get_args(), 2);
         $siteFilter = $this->configuration->getSchemaAssetsFilter();
 
-        $filter = function (mixed $asset) use ($filterExpression, $siteFilter): bool {
+        $filter = function ($asset) use ($filterExpression, $siteFilter): bool {
             $name = $this->getName($asset);
             if ($this->isVersionTable($name)) {
                 return false;
             }
 
             return $filterExpression === null
-                ? (bool)$siteFilter($asset)
+                ? ($siteFilter === null || (bool)$siteFilter($asset))
                 : preg_match($filterExpression, $name) === 1;
         };
 
@@ -76,12 +99,11 @@ final class VersionTablesDiffGenerator extends DiffGenerator
         );
     }
 
-    private function getName(mixed $asset): string
+    /**
+     * @param mixed $asset
+     */
+    private function getName($asset): string
     {
-        if ($asset instanceof NamedObject) {
-            return $asset->getObjectName()->toString();
-        }
-
         if ($asset instanceof AbstractAsset) {
             return $asset->getName();
         }
@@ -94,7 +116,7 @@ final class VersionTablesDiffGenerator extends DiffGenerator
         $name = strtolower(str_replace(['"', '`'], '', $name));
         foreach ($this->versionTables as $table) {
             $table = strtolower($table);
-            if ($name === $table || str_ends_with($name, '.' . $table)) {
+            if ($name === $table || substr($name, -strlen($table) - 1) === '.' . $table) {
                 return true;
             }
         }

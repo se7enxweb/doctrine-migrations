@@ -17,7 +17,7 @@ use RuntimeException;
  */
 final class PlatformMigrationGenerator extends Generator
 {
-    private const string PLACEHOLDER = '<creationDate>';
+    private const PLACEHOLDER = '<creationDate>';
 
     public function generateMigration(string $fqcn, ?string $up = null, ?string $down = null): string
     {

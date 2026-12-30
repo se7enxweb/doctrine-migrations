@@ -9,7 +9,7 @@ declare(strict_types=1);
 namespace Ibexa\Tests\DoctrineMigrations\Integration;
 
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
-use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Platforms\SqlitePlatform;
 use Ibexa\Bundle\DoctrineMigrations\Migrations\RecordStorage;
 use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\AdjustNothing;
 use Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Migration\CreateAddresses;
@@ -23,7 +23,7 @@ use Symfony\Component\Console\Output\OutputInterface;
  */
 final class NewSiteTest extends IntegrationTestCase
 {
-    private const array TABLES = ['test_address', 'test_invoice', 'test_order', 'test_order_item'];
+    private const TABLES = ['test_address', 'test_invoice', 'test_order', 'test_order_item'];
 
     public function testUpToDateCountsWaitingMigrationsAndRunsNone(): void
     {
@@ -128,8 +128,9 @@ final class NewSiteTest extends IntegrationTestCase
         $platform = $connection->getDatabasePlatform();
         $table = RecordStorage::TABLE_NAME;
 
-        if ($platform instanceof SQLitePlatform) {
-            self::assertSame([
+        if ($platform instanceof SqlitePlatform) {
+            // PDO returns numbers as text before PHP 8.1.
+            self::assertEquals([
                 ['name' => 'version', 'type' => 'VARCHAR(191)', 'notnull' => 1, 'pk' => 1],
                 ['name' => 'executed_at', 'type' => 'DATETIME', 'notnull' => 0, 'pk' => 0],
                 ['name' => 'execution_time', 'type' => 'INTEGER', 'notnull' => 0, 'pk' => 0],

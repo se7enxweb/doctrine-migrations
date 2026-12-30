@@ -12,11 +12,12 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\Provider\SchemaProvider;
 use Doctrine\Migrations\Tools\Console\Command\DiffCommand;
 use Ibexa\Bundle\DoctrineMigrations\IbexaDoctrineMigrationsBundle;
+use Ibexa\Bundle\DoctrineMigrations\Migrations\SchemaManagerFactory;
 use Symfony\Component\Console\Tester\CommandTester;
 
 final class GenerateTest extends IntegrationTestCase
 {
-    private const string NAMESPACE = 'Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Project';
+    private const NAMESPACE = 'Ibexa\Tests\DoctrineMigrations\Integration\Fixtures\Project';
 
     private string $directory;
 
@@ -26,7 +27,7 @@ final class GenerateTest extends IntegrationTestCase
 
         $this->directory = sys_get_temp_dir() . '/platform-migrations/generated/' . uniqid();
         mkdir($this->directory, 0777, true);
-        $this->useSite(projectDirectory: $this->directory);
+        $this->useSite(self::MIGRATIONS, $this->directory);
     }
 
     public function testGeneratedClassWaitsInTheProjectAndRunsOnceItIsTagged(): void
@@ -55,17 +56,28 @@ final class GenerateTest extends IntegrationTestCase
         self::assertMatchesRegularExpression('/Version\d+ \| migrated/', $this->platform('versions')[1]);
     }
 
+    public function testTheProjectDecidesAboutTransactionsOfNewClasses(): void
+    {
+        self::assertSame(0, $this->platform('generate')[0]);
+        self::assertStringNotContainsString('isTransactional', (string)file_get_contents($this->getOnlyFile()));
+
+        $this->setUp();
+        $this->useSite([], $this->directory, ['projectConfig' => ['transactional' => false]]);
+        self::assertSame(0, $this->platform('generate')[0]);
+        self::assertStringContainsString('isTransactional', (string)file_get_contents($this->getOnlyFile()));
+    }
+
     public function testTheProjectKeepsItsOwnTemplate(): void
     {
         self::assertSame(0, $this->console('doctrine:migrations:generate')[0]);
         $with = $this->getOnlyFile();
 
         $this->setUp();
-        $this->useSite([], $this->directory, siteBundles: [
+        $this->useSite([], $this->directory, ['siteBundles' => [
             \Symfony\Bundle\FrameworkBundle\FrameworkBundle::class,
             \Doctrine\Bundle\DoctrineBundle\DoctrineBundle::class,
             \Doctrine\Bundle\MigrationsBundle\DoctrineMigrationsBundle::class,
-        ]);
+        ]]);
         self::assertFalse(class_exists(IbexaDoctrineMigrationsBundle::class, false) && $this->hasPlatformCommands());
         self::assertSame(0, $this->console('doctrine:migrations:generate')[0]);
 
@@ -119,9 +131,9 @@ final class GenerateTest extends IntegrationTestCase
      */
     private function diffWithEmptySchema(array $options): string
     {
-        $this->useSite(projectDirectory: $this->directory);
+        $this->useSite(self::MIGRATIONS, $this->directory);
         // PostgreSQL has the namespace "public" in every database.
-        $namespaces = $this->getConnection()->createSchemaManager()->introspectSchema()->getNamespaces();
+        $namespaces = SchemaManagerFactory::create($this->getConnection())->createSchema()->getNamespaces();
 
         $provider = $this->createStub(SchemaProvider::class);
         $provider->method('createSchema')->willReturn(new Schema([], [], null, array_values($namespaces)));
@@ -149,6 +161,6 @@ final class GenerateTest extends IntegrationTestCase
 
     private function hasPlatformCommands(): bool
     {
-        return str_contains($this->console('list')[1], 'ibexa:doctrine:migrations');
+        return strpos($this->console('list')[1], 'ibexa:doctrine:migrations') !== false;
     }
 }

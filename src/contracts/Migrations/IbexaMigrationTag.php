@@ -13,7 +13,7 @@ namespace Ibexa\Contracts\DoctrineMigrations\Migrations;
  */
 final class IbexaMigrationTag
 {
-    public const string TAG = 'ibexa.doctrine_migrations.migration';
+    public const TAG = 'ibexa.doctrine_migrations.migration';
 
     private function __construct()
     {

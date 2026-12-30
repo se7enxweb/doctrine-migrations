@@ -13,7 +13,7 @@ namespace Ibexa\Contracts\DoctrineMigrations\Migrations;
  */
 final class IbexaOnlyDependencyFactory
 {
-    public const string SERVICE_ID = 'ibexa.doctrine_migrations.dependency_factory.ibexa_migrations_only';
+    public const SERVICE_ID = 'ibexa.doctrine_migrations.dependency_factory.ibexa_migrations_only';
 
     private function __construct()
     {

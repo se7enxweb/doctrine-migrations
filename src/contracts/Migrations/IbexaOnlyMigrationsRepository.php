@@ -13,7 +13,7 @@ namespace Ibexa\Contracts\DoctrineMigrations\Migrations;
  */
 final class IbexaOnlyMigrationsRepository
 {
-    public const string SERVICE_ID = 'ibexa.doctrine_migrations.service_migration_repository.ibexa_migrations_only_repository';
+    public const SERVICE_ID = 'ibexa.doctrine_migrations.service_migration_repository.ibexa_migrations_only_repository';
 
     private function __construct()
     {

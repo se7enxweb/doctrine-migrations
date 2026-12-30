@@ -18,10 +18,16 @@ use Symfony\Component\Console\Input\InputInterface;
  */
 final class DryRunConfigurationFactory implements MigratorConfigurationFactory
 {
+    private MigratorConfigurationFactory $factory;
+
+    private MetadataStorage $storage;
+
     public function __construct(
-        private readonly MigratorConfigurationFactory $factory,
-        private readonly MetadataStorage $storage,
+        MigratorConfigurationFactory $factory,
+        MetadataStorage $storage
     ) {
+        $this->factory = $factory;
+        $this->storage = $storage;
     }
 
     public function getMigratorConfiguration(InputInterface $input): MigratorConfiguration

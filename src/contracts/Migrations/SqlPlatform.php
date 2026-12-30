@@ -11,18 +11,22 @@ namespace Ibexa\Contracts\DoctrineMigrations\Migrations;
 /**
  * Database systems a platform migration can be written for.
  */
-enum SqlPlatform: string
+final class SqlPlatform
 {
-    case MYSQL = 'mysql';
-    case MARIADB = 'mariadb';
-    case POSTGRESQL = 'postgresql';
-    case SQLITE = 'sqlite';
+    public const MYSQL = 'mysql';
+    public const MARIADB = 'mariadb';
+    public const POSTGRESQL = 'postgresql';
+    public const SQLITE = 'sqlite';
+
+    private function __construct()
+    {
+    }
 
     /**
-     * @return list<self>
+     * @return list<string>
      */
     public static function all(): array
     {
-        return self::cases();
+        return [self::MYSQL, self::MARIADB, self::POSTGRESQL, self::SQLITE];
     }
 }

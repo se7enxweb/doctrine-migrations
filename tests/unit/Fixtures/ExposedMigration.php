@@ -35,12 +35,12 @@ final class ExposedMigration extends AbstractSqlMigration
         ];
     }
 
-    public function is(SqlPlatform $platform): bool
+    public function is(string $platform): bool
     {
         return $this->isPlatform($platform);
     }
 
-    public function supports(SqlPlatform ...$platforms): void
+    public function supports(string ...$platforms): void
     {
         $this->abortIfUnsupportedPlatform(...$platforms);
     }

@@ -26,7 +26,7 @@ final class <className> extends AbstractSqlMigration implements IbexaMigrationIn
      */
     public static function getTargetVersion(): string
     {
-        return '6.0.0';
+        return '4.6.0';
     }
 
     public static function getCreationDate(): \DateTimeInterface

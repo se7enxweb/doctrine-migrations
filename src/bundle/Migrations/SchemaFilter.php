@@ -25,7 +25,7 @@ final class SchemaFilter
      *
      * @return T
      */
-    public static function replaceDuring(Configuration $configuration, callable $filter, callable $task): mixed
+    public static function replaceDuring(Configuration $configuration, callable $filter, callable $task)
     {
         $previous = $configuration->getSchemaAssetsFilter();
         $configuration->setSchemaAssetsFilter($filter);
