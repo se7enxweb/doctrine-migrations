@@ -86,7 +86,7 @@ final class SqlFileTest extends IntegrationTestCase
 
         self::assertSame(2, $files);
         self::assertSame(0, $this->platform('up-to-date')[0]);
-        self::assertSame(self::TABLES, $this->getTables());
+        self::assertSame(array_merge([RecordStorage::TABLE_NAME], self::TABLES), $this->getTables());
         self::assertCount(3, $this->getNotes());
     }
 
