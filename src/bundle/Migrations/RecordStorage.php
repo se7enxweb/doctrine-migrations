@@ -10,7 +10,7 @@ namespace Ibexa\Bundle\DoctrineMigrations\Migrations;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Exception\TableExistsException;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Migrations\Metadata\ExecutedMigration;
@@ -130,8 +130,13 @@ final class RecordStorage implements MetadataStorage
     {
         try {
             $this->storage->ensureInitialized();
-        } catch (TableExistsException|UniqueConstraintViolationException) {
-            // Another process has created the table meanwhile. PostgreSQL may report that as a duplicate key.
+        } catch (DriverException $exception) {
+            // Another process may have created the table meanwhile. PostgreSQL reports that in several ways: as an existing
+            // table, as an existing type or as a duplicate key.
+            if (!$this->hasTable($this->table->getTableName())) {
+                throw $exception;
+            }
+
             $this->storage->ensureInitialized();
         }
 
@@ -207,7 +212,12 @@ final class RecordStorage implements MetadataStorage
     private function hasProjectTable(string $name): bool
     {
         return strcasecmp($name, $this->table->getTableName()) !== 0
-            && $this->connection->createSchemaManager()->tablesExist([$name]);
+            && $this->hasTable($name);
+    }
+
+    private function hasTable(string $name): bool
+    {
+        return $this->connection->createSchemaManager()->tablesExist([$name]);
     }
 
     /**
