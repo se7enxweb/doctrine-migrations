@@ -19,7 +19,8 @@ The migrations of the platform and the migrations of your project stay apart:
 | 5.0 | 8.3 and later | 7 | 3.9 and later |
 | 4.6 | 7.4 and later | 5.4 | 2.13 and 3 |
 
-SQLite, MySQL, MariaDB and PostgreSQL are supported.
+SQLite, MySQL, MariaDB and PostgreSQL are supported. Oracle (12.2 or newer) and SQL Server are prepared, but not yet
+tested with a real database.
 
 ## Installation
 
@@ -39,8 +40,8 @@ return [
 ```
 
 There is nothing to configure. The settings `all_or_nothing` and `transactional` of `doctrine_migrations` count for
-platform migrations too. MySQL and MariaDB cannot do `all_or_nothing`, and Doctrine refuses it there: give `migrate` the
-option `--no-all-or-nothing` on such a site.
+platform migrations too. MySQL, MariaDB and Oracle cannot do `all_or_nothing`, and Doctrine refuses it there: give
+`migrate` the option `--no-all-or-nothing` on such a site.
 
 A site that has the package but does not register the bundle works as before, without the commands.
 
@@ -57,13 +58,47 @@ php bin/console ibexa:doctrine:migrations:migrate
 Repeat the commands with `--siteaccess=<name>` for every further repository. It is safe to run them at any time: a
 migration that is recorded as finished does not run again.
 
-In a cluster, run `migrate` on one server only, and wait for its end. Containers may all run it when they start as long
-as no migration is waiting. There is no lock against a second run of the same migration at the same time. On PostgreSQL and SQLite the slower run stops with an error and leaves nothing behind. On MySQL and MariaDB both
-runs may stop, each with a part of a change done.
+### Run the statements by hand
 
-If a run on MySQL or MariaDB is cut off, look at the database before you go on: the last migration may have made its
-changes without being recorded. If all of them are there, record it with `version --add '<class>'`; if only some are,
-complete them by hand first. Then run `migrate` again.
+If somebody else changes the database for you, hand over a file. It contains the statements of the migrations and nothing
+else, so it also runs on a new database:
+
+```bash
+php bin/console ibexa:doctrine:migrations:migrate --dry-run --write-sql=migrations.sql
+```
+
+After the file has run, record every migration that it names in a line `-- Version <class>`. This also creates the record
+table if it is missing:
+
+```bash
+php bin/console ibexa:doctrine:migrations:version --add '<class>'
+php bin/console ibexa:doctrine:migrations:up-to-date
+```
+
+Migrations that depend on the ones in the file may still be waiting, because a dry run cannot see their work. The file
+lists them at its top. Run `migrate` for them, or write a further file.
+
+### Several servers on one database
+
+Run `migrate` on **one server only**, for example in the deployment step that runs once per release, and let the other
+servers wait until it has ended. There is no lock against a second run at the same time:
+
+- If no migration is waiting, any number of servers may run it at once. Nothing happens.
+- On PostgreSQL, SQLite and SQL Server the slower run stops with an error and leaves nothing behind.
+- On MySQL, MariaDB and Oracle a run may stop with an error, for example "table already exists", with a part of a
+  change done.
+  Wait until all runs have ended, then run `migrate` once more on one server. If it stops again, continue as below.
+
+### After a stop on MySQL, MariaDB or Oracle
+
+These databases cannot roll back schema changes. A migration that stops there may have made a part of its changes, and it
+is not recorded. The command says so and names the migration. Compare the database with the migration:
+
+1. All changes are there: record it with `version --add '<class>'`.
+2. Some are there: complete them by hand, then record it in the same way.
+3. None are there: remove the cause of the error.
+
+Then run `migrate` again.
 
 ## Commands
 
@@ -85,8 +120,7 @@ All of them begin with `ibexa:doctrine:migrations:` and take the options of the 
 
 A few differences from Doctrine's own commands:
 
-- A dry run changes nothing in the database. It does not create the record table either. To run the file of
-  `--dry-run --write-sql` by hand on a database without that table, run `sync-metadata-storage` first.
+- A dry run changes nothing in the database. It does not create the record table either.
 - A migration that finds nothing to do in a dry run is shown as skipped, because the migrations before it have not
   really run. In a real run it counts as finished.
 - `--conn` is refused, because platform migrations always use the connection of the current repository.
@@ -166,9 +200,13 @@ Rules to know:
 - End CREATE TABLE statements for MySQL and MariaDB with
   ``DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_520_ci` ``. If the site sets another charset or collation in
   `ibexa_doctrine_schema.tables.options`, that part is replaced.
-- Use `isMySQL()`, `isMariaDB()`, `isPostgreSQL()` and `isSqlite()` to tell databases apart. MariaDB is not MySQL here.
-- Migrations run in a transaction on PostgreSQL and SQLite. MySQL and MariaDB cannot roll back schema changes, so a
-  migration that fails there may leave a part of its changes.
+- Use `isMySQL()`, `isMariaDB()`, `isPostgreSQL()`, `isSqlite()`, `isOracle()` and `isSqlServer()` to tell databases
+  apart. MariaDB is not MySQL here. A migration that calls `abortIfUnsupportedPlatform()` runs on the named ones only.
+- Statements of a file run as they are. Oracle refuses a plain statement that ends with a semicolon, but needs one at
+  the end of a PL/SQL block.
+- Migrations run in a transaction on PostgreSQL, SQLite and SQL Server. MySQL, MariaDB and Oracle cannot roll back
+  schema changes, so a migration that fails there may leave a part of its changes. One that changes only data may
+  override `isTransactional()` and return true.
 - `isDryRun()` tells whether the current run is a dry run.
 
 ## Tests
