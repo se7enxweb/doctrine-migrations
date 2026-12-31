@@ -1,8 +1,8 @@
 <?php
 
 /**
- * @copyright Copyright (C) Ibexa AS. All rights reserved.
- * @license For full copyright and license information view LICENSE file distributed with this source code.
+ * @copyright Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
+ * @license GNU General Public License v2.0 (or any later version)
  */
 declare(strict_types=1);
 
@@ -15,12 +15,21 @@ use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
 
 final class IbexaDoctrineMigrationsExtension extends Extension
 {
-    public function load(
-        array $configs,
-        ContainerBuilder $container
-    ): void {
+    public const ALIAS = 'ibexa_doctrine_migrations';
+
+    public function getAlias(): string
+    {
+        return self::ALIAS;
+    }
+
+    /**
+     * @param array<array<string, mixed>> $configs
+     */
+    public function load(array $configs, ContainerBuilder $container): void
+    {
+        $this->processConfiguration(new Configuration(), $configs);
+
         $loader = new PhpFileLoader($container, new FileLocator(__DIR__ . '/../Resources/config'));
         $loader->load('services.php');
-        $loader->load('console.php');
     }
 }

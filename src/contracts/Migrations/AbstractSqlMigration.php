@@ -1,105 +1,53 @@
 <?php
 
 /**
- * @copyright Copyright (C) Ibexa AS. All rights reserved.
- * @license For full copyright and license information view LICENSE file distributed with this source code.
+ * @copyright Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
+ * @license GNU General Public License v2.0 (or any later version)
  */
 declare(strict_types=1);
 
 namespace Ibexa\Contracts\DoctrineMigrations\Migrations;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Platforms\AbstractPlatform;
-use Doctrine\DBAL\Schema\Schema;
+use Doctrine\DBAL\Platforms\MariaDb1027Platform;
+use Doctrine\DBAL\Platforms\MariaDBPlatform;
+use Doctrine\DBAL\Platforms\MySQLPlatform;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SqlitePlatform;
 use Doctrine\Migrations\AbstractMigration;
-use Ibexa\Contracts\DoctrineSchema\Database\DatabasePlatformName;
-use Ibexa\Contracts\DoctrineSchema\Database\DatabasePlatformResolver;
+use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
+use RuntimeException;
 
 /**
- * Base class for Ibexa migrations that build their SQL per database platform, providing
- * named platform-check helpers ({@see isMySQL()}, {@see isMariaDB()}, {@see isPostgreSQL()},
- * {@see isSqlite()}) instead of raw `$this->platform instanceof ...` checks, and a way to load
- * a platform's SQL from an external file ({@see addSqlFile()}, {@see readSqlFile()}) instead of inlining it in PHP.
- *
- * @internal for internal use by Ibexa 1st party packages
+ * Base class for migrations that ship their statements as SQL files, one file per database system.
  */
 abstract class AbstractSqlMigration extends AbstractMigration
 {
+    /**
+     * Stands on a line of its own between two statements of an SQL file.
+     */
     public const DEFAULT_SQL_STATEMENT_DELIMITER = '-- ibexa:sql-statement-separator';
 
     /**
-     * MariaDB platform classes, ordered from the most to the least specific DBAL version. Only the
-     * class name matters, so a candidate missing from the installed DBAL is simply never matched.
+     * Ends every CREATE TABLE statement of the MySQL and MariaDB files.
      */
-    private const MARIADB_PLATFORM_CLASS_CANDIDATES = [
-        // DBAL >= 3.3, base class of every MariaDB platform
-        'Doctrine\\DBAL\\Platforms\\MariaDBPlatform',
-        // DBAL 2.x and 3.0 - 3.2
-        'Doctrine\\DBAL\\Platforms\\MariaDb1027Platform',
-    ];
-
-    private const PLATFORMS_BY_DATABASE_PLATFORM_NAME = [
-        DatabasePlatformName::MYSQL => SqlPlatform::MYSQL,
-        DatabasePlatformName::POSTGRESQL => SqlPlatform::POSTGRESQL,
-        DatabasePlatformName::SQLITE => SqlPlatform::SQLITE,
-    ];
-
-    /**
-     * The table options DBAL wrote into every MySQL and MariaDB CREATE TABLE of the SQL files, from the
-     * "ibexa_doctrine_schema.tables.options" a project gets by default.
-     */
-    private const MYSQL_DEFAULT_TABLE_OPTIONS = 'DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_520_ci`';
-
-    private ?string $resolvedPlatform = null;
+    private const DEFAULT_TABLE_OPTIONS = 'DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_520_ci`';
 
     private MigrationRunContext $migrationRunContext;
 
-    /**
-     * RegisterMigrationsPass binds $migrationRunContext for every migration service. It's required, so a migration with
-     * a constructor of its own can't leave it out and silently never see a dry run.
-     */
     public function __construct(
         Connection $connection,
         LoggerInterface $logger,
-        MigrationRunContext $migrationRunContext
+        ?MigrationRunContext $migrationRunContext = null
     ) {
         parent::__construct($connection, $logger);
 
-        $this->migrationRunContext = $migrationRunContext;
+        $this->migrationRunContext = $migrationRunContext ?? new MigrationRunContext();
     }
 
     /**
-     * True when Doctrine Migrations executes this migration in a dry run, e.g. "ibexa:doctrine:migrations:migrate
-     * --dry-run". The migrations before this one haven't executed then: the schema this migration gets, and the
-     * database, are as they were before the run.
-     */
-    final protected function isDryRun(): bool
-    {
-        return $this->migrationRunContext->isDryRun();
-    }
-
-    /**
-     * In a dry run, a migration that found nothing to do may only have found that because the migrations before it
-     * haven't executed. Skipped, it isn't recorded, and the next migrate checks it against the database.
-     */
-    public function postUp(Schema $schema): void
-    {
-        parent::postUp($schema);
-
-        $this->skipIf(
-            $this->isDryRun() && $this->getSql() === [],
-            'Nothing to do against the schema from before this dry run; the next migrate checks it against the database.'
-        );
-    }
-
-    /**
-     * MySQL and MariaDB commit implicitly on every DDL statement, so a transaction can't protect a
-     * migration there. Worse, Doctrine's executor then finds its transaction already gone and skips commit(),
-     * leaving the connection's transaction nesting level raised - so a later transaction on the same
-     * connection is only "nested", and its rollback no longer rolls anything back.
-     *
-     * Override to return true in a migration that doesn't change the schema on MySQL or MariaDB.
+     * MySQL and MariaDB commit on every schema change, so a transaction would promise a rollback they cannot do.
      */
     public function isTransactional(): bool
     {
@@ -107,143 +55,114 @@ abstract class AbstractSqlMigration extends AbstractMigration
     }
 
     /**
-     * True on MySQL only, not on MariaDB - see {@see isMariaDB()}.
+     * The platform classes are spelled as in DBAL 3. DBAL 2 differs in upper and lower case only, which "instanceof"
+     * ignores, and has no class above MariaDb1027Platform for MariaDB.
      */
-    final protected function isMySQL(): bool
+    protected function isMySQL(): bool
     {
-        return $this->isPlatform(SqlPlatform::MYSQL);
+        return $this->platform instanceof MySQLPlatform && !$this->isMariaDB();
     }
 
-    final protected function isMariaDB(): bool
+    protected function isMariaDB(): bool
     {
-        return $this->isPlatform(SqlPlatform::MARIADB);
+        return $this->platform instanceof MariaDb1027Platform || $this->platform instanceof MariaDBPlatform;
     }
 
-    final protected function isPostgreSQL(): bool
+    protected function isPostgreSQL(): bool
     {
-        return $this->isPlatform(SqlPlatform::POSTGRESQL);
+        return $this->platform instanceof PostgreSQLPlatform;
     }
 
-    final protected function isSqlite(): bool
+    protected function isSqlite(): bool
     {
-        return $this->isPlatform(SqlPlatform::SQLITE);
+        return $this->platform instanceof SqlitePlatform;
     }
 
     /**
-     * @param string $platform one of {@see SqlPlatform}'s constants
+     * @param string $platform one of the constants of {@see SqlPlatform}
      */
     final protected function isPlatform(string $platform): bool
     {
-        return $this->resolvePlatform() === $platform;
+        switch ($platform) {
+            case SqlPlatform::MYSQL:
+                return $this->isMySQL();
+            case SqlPlatform::MARIADB:
+                return $this->isMariaDB();
+            case SqlPlatform::POSTGRESQL:
+                return $this->isPostgreSQL();
+            case SqlPlatform::SQLITE:
+                return $this->isSqlite();
+            default:
+                throw new InvalidArgumentException(sprintf('Unknown database platform "%s".', $platform));
+        }
+    }
+
+    final protected function isDryRun(): bool
+    {
+        return $this->migrationRunContext->isDryRun();
     }
 
     /**
-     * Loads a file containing one or more SQL statements separated by $delimiter (on its own
-     * line) and queues each non-empty statement for execution via {@see addSql()}.
+     * @param string ...$platforms constants of {@see SqlPlatform}
      *
-     * On MySQL and MariaDB, the file's default table options become the charset and collation configured in
-     * "ibexa_doctrine_schema.tables.options", which the SchemaBuilderEvent install applies to its tables too.
-     *
-     * @param non-empty-string $delimiter
+     * @throws \Doctrine\Migrations\Exception\AbortMigration if the current database is not one of the given ones
      */
-    final protected function addSqlFile(
-        string $file,
-        string $delimiter = self::DEFAULT_SQL_STATEMENT_DELIMITER
-    ): void {
-        foreach (explode($delimiter, $this->readSqlFile($file)) as $statement) {
+    protected function abortIfUnsupportedPlatform(string ...$platforms): void
+    {
+        $current = array_filter($platforms, fn (string $platform): bool => $this->isPlatform($platform));
+        $this->abortIf($current === [], 'The current database is none of these: ' . implode(', ', $platforms) . '.');
+    }
+
+    /**
+     * Queues every statement of an SQL file, in the order of the file.
+     *
+     * The default delimiter counts only when it stands alone on a line; any other delimiter splits wherever it stands.
+     */
+    protected function addSqlFile(string $file, string $delimiter = self::DEFAULT_SQL_STATEMENT_DELIMITER): void
+    {
+        if ($delimiter === '') {
+            throw new InvalidArgumentException('The statement delimiter must not be empty.');
+        }
+
+        $sql = $this->readSqlFile($file);
+        $statements = $delimiter === self::DEFAULT_SQL_STATEMENT_DELIMITER
+            ? preg_split('/^\h*' . preg_quote($delimiter, '/') . '\h*\r?$/m', $sql)
+            : explode($delimiter, $sql);
+
+        foreach ($statements ?: [] as $statement) {
             $statement = trim($statement);
-            if ($statement === '') {
-                continue;
-            }
-
-            $this->addSql($statement);
-        }
-    }
-
-    /**
-     * Returns the contents of a SQL file, with the configured table options applied.
-     */
-    final protected function readSqlFile(string $file): string
-    {
-        if (!is_file($file) || !is_readable($file)) {
-            throw new \RuntimeException(sprintf('Unable to read SQL file "%s".', $file));
-        }
-
-        $contents = file_get_contents($file);
-        if ($contents === false) {
-            throw new \RuntimeException(sprintf('Unable to read SQL file "%s".', $file));
-        }
-
-        return $this->applyConfiguredTableOptions($contents);
-    }
-
-    /**
-     * Aborts the migration with a clear error message unless the current connection is one of
-     * the given platform identifiers (see {@see SqlPlatform}'s constants) — e.g.
-     * `$this->abortIfUnsupportedPlatform(SqlPlatform::MYSQL, SqlPlatform::MARIADB, SqlPlatform::POSTGRESQL, SqlPlatform::SQLITE);`.
-     * MariaDB is a platform of its own, so a migration that supports it has to list it.
-     *
-     * @param string ...$supportedPlatforms one or more of {@see SqlPlatform}'s constants
-     */
-    final protected function abortIfUnsupportedPlatform(string ...$supportedPlatforms): void
-    {
-        foreach ($supportedPlatforms as $platform) {
-            if ($this->isPlatform($platform)) {
-                return;
+            if ($statement !== '') {
+                $this->addSql($statement);
             }
         }
-
-        $this->abortIf(
-            true,
-            sprintf(
-                'Unsupported database platform. This migration only supports: %s.',
-                implode(', ', $supportedPlatforms)
-            )
-        );
     }
 
     /**
-     * Like DBAL, a charset configured without a collation gets the charset's "_unicode_ci" one. A collation configured
-     * without a charset goes on its own, and the server takes the charset from it: a charset guessed here may not fit
-     * it, and MariaDB's "uca1400_*" names don't start with one. With neither configured the file's options stay,
-     * instead of DBAL's utf8 ones.
+     * Returns the content of an SQL file with the configured charset and collation for new tables.
      */
-    private function applyConfiguredTableOptions(string $sql): string
+    protected function readSqlFile(string $file): string
+    {
+        $sql = is_file($file) && is_readable($file) ? file_get_contents($file) : false;
+        if ($sql === false) {
+            throw new RuntimeException(sprintf('The SQL file "%s" does not exist or cannot be read.', $file));
+        }
+
+        if (!$this->isMySQL() && !$this->isMariaDB()) {
+            return $sql;
+        }
+
+        return str_replace(self::DEFAULT_TABLE_OPTIONS, $this->buildTableOptions(), $sql);
+    }
+
+    private function buildTableOptions(): string
     {
         $charset = $this->migrationRunContext->getTableCharset();
         $collation = $this->migrationRunContext->getTableCollation();
 
-        if ((!$this->isMySQL() && !$this->isMariaDB()) || ($charset === null && $collation === null)) {
-            return $sql;
+        if ($charset === null) {
+            return $collation === null ? self::DEFAULT_TABLE_OPTIONS : sprintf('COLLATE `%s`', $collation);
         }
 
-        $tableOptions = $charset === null
-            ? sprintf('COLLATE `%s`', $collation)
-            : sprintf('DEFAULT CHARACTER SET %s COLLATE `%s`', $charset, $collation ?? $charset . '_unicode_ci');
-
-        return str_replace(self::MYSQL_DEFAULT_TABLE_OPTIONS, $tableOptions, $sql);
-    }
-
-    private function resolvePlatform(): ?string
-    {
-        return $this->resolvedPlatform ??= self::resolveSqlPlatform($this->connection->getDatabasePlatform());
-    }
-
-    /**
-     * {@see DatabasePlatformResolver} reports MariaDB as MySQL, so MariaDB is recognized here first.
-     */
-    private static function resolveSqlPlatform(AbstractPlatform $platform): ?string
-    {
-        foreach (self::MARIADB_PLATFORM_CLASS_CANDIDATES as $candidate) {
-            // is_a() with an object subject compares against the already loaded class hierarchy,
-            // so a candidate absent from the installed DBAL never matches and is never autoloaded.
-            if (is_a($platform, $candidate)) {
-                return SqlPlatform::MARIADB;
-            }
-        }
-
-        $name = DatabasePlatformResolver::resolveName($platform);
-
-        return $name === null ? null : self::PLATFORMS_BY_DATABASE_PLATFORM_NAME[$name] ?? null;
+        return sprintf('DEFAULT CHARACTER SET %s COLLATE `%s`', $charset, $collation ?? $charset . '_unicode_ci');
     }
 }
