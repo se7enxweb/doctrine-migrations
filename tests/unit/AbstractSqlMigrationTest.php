@@ -74,6 +74,13 @@ final class AbstractSqlMigrationTest extends TestCase
         $migration->supports(SqlPlatform::MYSQL, SqlPlatform::MARIADB);
     }
 
+    public function testTheErrorNamesThePackageOfTheMigration(): void
+    {
+        $this->expectException(AbortMigration::class);
+        $this->expectExceptionMessage('package se7enxweb/doctrine-migrations');
+        $this->createMigration(new SQLitePlatform())->supports(SqlPlatform::MYSQL);
+    }
+
     public function testAllHasSixPlatforms(): void
     {
         self::assertSame(

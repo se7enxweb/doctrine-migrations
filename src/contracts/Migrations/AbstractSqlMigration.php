@@ -18,6 +18,7 @@ use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\Migrations\AbstractMigration;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
+use ReflectionClass;
 use RuntimeException;
 
 /**
@@ -107,7 +108,31 @@ abstract class AbstractSqlMigration extends AbstractMigration
         $current = array_filter($platforms, $this->isPlatform(...));
         $names = array_map(static fn (SqlPlatform $platform): string => $platform->value, $platforms);
 
-        $this->abortIf($current === [], 'The current database is none of these: ' . implode(', ', $names) . '.');
+        if ($current === []) {
+            $this->abortIf(true, sprintf(
+                'The current database is none of these: %s. This migration of the package %s knows no other.',
+                implode(', ', $names),
+                $this->getPackageName(),
+            ));
+        }
+    }
+
+    /**
+     * The name in the composer.json above the class, or the name of the class if there is none.
+     */
+    private function getPackageName(): string
+    {
+        $directory = dirname((string)(new ReflectionClass($this))->getFileName());
+        while (!is_file($directory . '/composer.json')) {
+            if ($directory === dirname($directory)) {
+                return static::class;
+            }
+            $directory = dirname($directory);
+        }
+
+        $package = json_decode((string)file_get_contents($directory . '/composer.json'), true);
+
+        return is_array($package) && is_string($package['name'] ?? null) ? $package['name'] : static::class;
     }
 
     /**
