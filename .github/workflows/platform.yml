@@ -4,7 +4,7 @@ name: Platform packages
 
 on:
     push:
-        branches: ['6.0', 'replacement-*']
+        branches: ['start/6.0', 'replacement-*']
     workflow_dispatch:
 
 permissions:
@@ -24,12 +24,12 @@ jobs:
             fail-fast: false
             matrix:
                 package: [core, user]
-                ref: ['6.x', '6.0']
+                ref: ['6.x', 'start/6.0']
                 php: ['8.5']
                 database: [SQLite, MySQL 8.4, MariaDB 11.4, PostgreSQL 16]
                 exclude:
                     - package: core
-                      ref: '6.0'
+                      ref: 'start/6.0'
         steps:
             - uses: actions/checkout@v4
               with:
