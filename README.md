@@ -210,6 +210,8 @@ Rules to know:
 - Migrations run in a transaction on PostgreSQL, SQLite and SQL Server. MySQL, MariaDB and Oracle cannot roll back
   schema changes, so a migration that fails there may leave a part of its changes. One that changes only data may
   override `isTransactional()` and return true.
+- `tableExists('acme_order')` asks the database whether it has a table. Use it instead of `$schema->hasTable()`, which does
+  not show a table that the `schema_filter` of the site hides. A table queued by the same migration is not there yet.
 - `isDryRun()` tells whether the current run is a dry run.
 
 ## Tests

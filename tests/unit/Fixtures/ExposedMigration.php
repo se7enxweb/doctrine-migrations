@@ -52,6 +52,11 @@ final class ExposedMigration extends AbstractSqlMigration
         return $this->readSqlFile($file);
     }
 
+    public function hasTable(string $table): bool
+    {
+        return $this->tableExists($table);
+    }
+
     public function runsDry(): bool
     {
         return $this->isDryRun();
