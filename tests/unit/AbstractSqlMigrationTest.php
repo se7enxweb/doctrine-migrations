@@ -208,6 +208,27 @@ final class AbstractSqlMigrationTest extends TestCase
         self::assertTrue($this->createMigration($platform, new MigrationRunContext([], true))->runsDry());
     }
 
+    #[DataProvider('provideWrongTableNames')]
+    public function testOnlyNamesOfTablesAreLookedUp(string $name): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->createMigration(new SQLitePlatform())->hasTable($name);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideWrongTableNames(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'statement' => ['a; DROP TABLE a'];
+        yield 'line break' => ["a\n"];
+        yield 'quoted' => ['"a"'];
+        yield 'three parts' => ['a.b.c'];
+        yield 'digit first' => ['1abc'];
+        yield 'digit first after the schema' => ['a.1b'];
+    }
+
     private function createMigration(AbstractPlatform $platform, ?MigrationRunContext $context = null): ExposedMigration
     {
         $connection = $this->createStub(Connection::class);

@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Ibexa\Contracts\DoctrineMigrations\Migrations;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\DBAL\Platforms\OraclePlatform;
@@ -98,6 +99,44 @@ abstract class AbstractSqlMigration extends AbstractMigration
     final protected function isDryRun(): bool
     {
         return $this->migrationRunContext->isDryRun();
+    }
+
+    /**
+     * Asks the database itself whether it has the table or view. The schema given to up() and down() and Doctrine's
+     * schema manager do not show a table that the schema filter of the project hides.
+     *
+     * Statements queued by this migration have not run yet, so a table they create is not found.
+     *
+     * @param string $table the name as it stands unquoted in an SQL file, with or without the database schema
+     */
+    protected function tableExists(string $table): bool
+    {
+        if (preg_match('/^[a-z_]\w*(\.[a-z_]\w*)?$/iD', $table) !== 1) {
+            throw new InvalidArgumentException(sprintf('"%s" is not the name of a table.', $table));
+        }
+
+        // A failed statement would end the transaction of the migration on PostgreSQL, so none may fail there
+        if ($this->isPostgreSQL()) {
+            return $this->connection->fetchOne(
+                "SELECT 1 FROM pg_class WHERE oid = to_regclass(?) AND relkind IN ('r', 'p', 'v', 'm', 'f')",
+                [$table],
+            ) !== false;
+        }
+
+        if ($this->isSqlServer()) {
+            return $this->connection->fetchOne(
+                "SELECT COALESCE(OBJECT_ID(?, 'U'), OBJECT_ID(?, 'V'))",
+                [$table, $table],
+            ) !== null;
+        }
+
+        try {
+            $this->connection->fetchOne('SELECT COUNT(*) FROM ' . $table . ' WHERE 1 = 0');
+        } catch (TableNotFoundException) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
