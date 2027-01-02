@@ -84,7 +84,6 @@ $composer['repositories'] = $repositories;
 $composer['minimum-stability'] = 'dev';
 $composer['prefer-stable'] = true;
 $composer['config']['allow-plugins'] = ['*' => false];
-$composer['config']['audit'] = ['block-insecure' => false];
 
 file_put_contents(
     $directory . '/composer.json',
